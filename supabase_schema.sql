@@ -80,3 +80,38 @@ USING (auth.uid() = user_id);
 
 -- Índice para busca rápida por usuário
 CREATE INDEX IF NOT EXISTS idx_custom_cad_objects_user_id ON public.custom_cad_objects(user_id);
+
+
+-- 4. TABELA PARA PROJETOS DE CAD DO USUÁRIO (USER PROJECTS)
+CREATE TABLE IF NOT EXISTS public.user_projects (
+  id TEXT PRIMARY KEY,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  area NUMERIC DEFAULT 0,
+  rooms_count INT DEFAULT 0,
+  data JSONB NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Ativar RLS na tabela user_projects
+ALTER TABLE public.user_projects ENABLE ROW LEVEL SECURITY;
+
+-- Políticas de RLS para user_projects
+CREATE POLICY "Usuários leem seus próprios projetos CAD"
+ON public.user_projects FOR SELECT
+USING (auth.uid() = user_id OR user_id IS NULL);
+
+CREATE POLICY "Usuários criam seus próprios projetos CAD"
+ON public.user_projects FOR INSERT
+WITH CHECK (auth.uid() = user_id OR auth.uid() IS NOT NULL);
+
+CREATE POLICY "Usuários atualizam seus próprios projetos CAD"
+ON public.user_projects FOR UPDATE
+USING (auth.uid() = user_id);
+
+CREATE POLICY "Usuários deletam seus próprios projetos CAD"
+ON public.user_projects FOR DELETE
+USING (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_user_projects_user_id ON public.user_projects(user_id);

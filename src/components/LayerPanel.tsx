@@ -36,10 +36,25 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
   onAddLayer,
   onResetView
 }) => {
+  React.useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.layer-panel-container') && !target.closest('.layer-panel-toggle-btn')) {
+        onClose();
+      }
+    };
+    if (isOpen) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="absolute right-20 top-16 w-64 bg-zinc-900/95 border border-zinc-700/80 rounded-xl shadow-2xl backdrop-blur-md z-40 p-3 select-none flex flex-col gap-3">
+    <div className="layer-panel-container absolute right-20 top-16 w-64 bg-zinc-900/95 border border-zinc-700/80 rounded-xl shadow-2xl backdrop-blur-md z-40 p-3 select-none flex flex-col gap-3">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
         <div className="flex items-center gap-2 font-bold text-xs text-white">

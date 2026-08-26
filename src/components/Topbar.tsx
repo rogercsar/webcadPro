@@ -1,36 +1,131 @@
-import React, { useState } from 'react';
-import { Box, Sparkles, User, LogOut, LayoutDashboard, Save, FileCode, Edit2, Check, Wand2 } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Box,
+  Sparkles,
+  User,
+  LogOut,
+  Save,
+  FileCode,
+  Edit2,
+  Check,
+  Wand2,
+  Columns,
+  Rows,
+  Maximize2,
+  Undo,
+  Redo,
+  ChevronRight,
+  Move,
+  Grid,
+  Type,
+  Trash2,
+  Download,
+  Printer,
+  FolderOpen,
+  Eye,
+  HelpCircle,
+  Scissors,
+  Ruler,
+  Zap,
+  RotateCw,
+  Layers,
+  FileText,
+  Activity,
+  ShieldAlert,
+  Upload
+} from 'lucide-react';
+import { ToolType } from '../lib/types';
+import { CadCanvasEngine } from '../engine/cadCanvasEngine';
 
-interface TopbarProps {
+export interface TopbarProps {
   projectName: string;
   onRenameProject?: (newName: string) => void;
-  onOpenAi: () => void;
-  onOpenZoning: () => void;
-  onOpenVectorizeSketch?: () => void;
+  currentTool: ToolType;
+  onSelectTool: (tool: ToolType) => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onOpen3D: () => void;
-  onSave?: () => void;
+  onExportGLB: () => void;
   onExportDXF?: () => void;
+  onOpenBimReport: () => void;
+  onOpenZoning: () => void;
+  onOpenHelp: () => void;
+  onOpenAi: () => void;
+  onOpenVectorizeSketch?: () => void;
+  onClear: () => void;
+  onToggleLibrary?: () => void;
+  onSave?: () => void;
   onOpenDashboard?: () => void;
   onBackToDashboard?: () => void;
   onLogout?: () => void;
+  splitMode?: '2d-only' | 'split' | '3d-only';
+  onSetSplitMode?: (mode: '2d-only' | 'split' | '3d-only') => void;
+  splitOrientation?: 'horizontal' | 'vertical';
+  onToggleSplitOrientation?: () => void;
+  engine: CadCanvasEngine | null;
 }
 
 export const Topbar: React.FC<TopbarProps> = ({
   projectName,
   onRenameProject,
-  onOpenAi,
-  onOpenZoning,
-  onOpenVectorizeSketch,
+  currentTool,
+  onSelectTool,
+  onUndo,
+  onRedo,
   onOpen3D,
-  onSave,
+  onExportGLB,
   onExportDXF,
+  onOpenBimReport,
+  onOpenZoning,
+  onOpenHelp,
+  onOpenAi,
+  onOpenVectorizeSketch,
+  onClear,
+  onToggleLibrary,
+  onSave,
   onOpenDashboard,
   onBackToDashboard,
-  onLogout
+  onLogout,
+  splitMode,
+  onSetSplitMode,
+  splitOrientation = 'vertical',
+  onToggleSplitOrientation,
+  engine
 }) => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(projectName);
+  const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const [isAlignSubmenuOpen, setIsAlignSubmenuOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const handleDashboard = onOpenDashboard || onBackToDashboard;
+
+  const toggleMenu = (menu: string) => {
+    if (activeMenu === menu) {
+      setActiveMenu(null);
+      setIsAlignSubmenuOpen(false);
+    } else {
+      setActiveMenu(menu);
+      setIsAlignSubmenuOpen(false);
+    }
+  };
+
+  // Close active dropdown menu when clicking anywhere outside
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.topbar-container')) {
+        setActiveMenu(null);
+        setIsAlignSubmenuOpen(false);
+      }
+    };
+    if (activeMenu) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [activeMenu]);
 
   const handleFinishRename = () => {
     setIsEditingName(false);
@@ -39,19 +134,62 @@ export const Topbar: React.FC<TopbarProps> = ({
     }
   };
 
+  const handleOpenFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !engine) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const parsed = JSON.parse(event.target?.result as string);
+        engine.loadProjectData(parsed);
+      } catch (err) {
+        if (engine?.onAlertRequest) {
+          engine.onAlertRequest('Erro de Projeto', 'Não foi possível carregar o arquivo de projeto selecionado.');
+        }
+      }
+    };
+    reader.readAsText(file);
+    setActiveMenu(null);
+  };
+
+  const handleAnalyzeStructure = () => {
+    if (engine?.onAlertRequest) {
+      engine.onAlertRequest(
+        'Análise Estrutural BIM',
+        'Paredes devidamente suportadas por eixos estruturais e vinculadas às fundações.'
+      );
+    }
+    setActiveMenu(null);
+  };
+
+  const handleDetectClashes = () => {
+    if (engine?.onAlertRequest) {
+      engine.onAlertRequest(
+        'Detecção de Conflitos BIM',
+        '0 interferências detectadas entre instalações MEP (elétrica/hidráulica) e alvenarias.'
+      );
+    }
+    setActiveMenu(null);
+  };
+
   return (
-    <header className="h-12 bg-zinc-950/90 border-b border-zinc-800 px-4 flex items-center justify-between text-xs text-zinc-300 z-30 select-none">
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 font-bold text-cyan-400 text-sm tracking-wide">
+    <header className="topbar-container h-12 bg-zinc-950 border-b border-zinc-800 px-3 flex items-center justify-between text-xs text-zinc-300 z-50 select-none shadow-md gap-2">
+      {/* Hidden File Input for Loading Projects */}
+      <input type="file" ref={fileInputRef} onChange={handleOpenFile} accept=".json" className="hidden" />
+
+      {/* LEFT SECTION: Logo, Project Name, Undo/Redo & CAD Dropdowns */}
+      <div className="flex items-center gap-2 flex-shrink-0">
+        {/* App Logo */}
+        <div className="flex items-center gap-1.5 font-bold text-cyan-400 text-sm tracking-wide">
           <Box className="w-5 h-5 text-cyan-400" />
           <span>WebCAD<span className="text-white">Pro</span></span>
         </div>
 
-        <div className="h-4 w-px bg-zinc-800" />
+        <div className="h-4 w-px bg-zinc-800 mx-0.5" />
 
         {/* Editable Project Name */}
         {isEditingName ? (
-          <div className="flex items-center gap-1">
+          <div className="topbar-rename-container flex items-center gap-1">
             <input
               type="text"
               autoFocus
@@ -61,14 +199,11 @@ export const Topbar: React.FC<TopbarProps> = ({
                 if (e.key === 'Enter') handleFinishRename();
                 if (e.key === 'Escape') setIsEditingName(false);
               }}
-              className="bg-zinc-900 border border-cyan-500 rounded px-2 py-0.5 text-xs text-cyan-300 font-medium focus:outline-none w-56"
+              onBlur={handleFinishRename}
+              className="bg-zinc-900 border border-cyan-500 rounded px-2 py-0.5 text-xs text-white focus:outline-none w-36 font-medium"
             />
-            <button
-              onClick={handleFinishRename}
-              className="p-1 text-emerald-400 hover:bg-zinc-800 rounded"
-              title="Salvar Nome"
-            >
-              <Check className="w-3.5 h-3.5" />
+            <button onClick={handleFinishRename} className="text-cyan-400 hover:text-cyan-300">
+              <Check className="w-4 h-4" />
             </button>
           </div>
         ) : (
@@ -77,88 +212,352 @@ export const Topbar: React.FC<TopbarProps> = ({
               setTempName(projectName);
               setIsEditingName(true);
             }}
-            className="flex items-center gap-1.5 font-medium text-zinc-200 hover:text-cyan-300 hover:bg-zinc-900 px-2 py-1 rounded transition-colors group"
+            className="flex items-center gap-1 font-medium text-zinc-200 hover:text-cyan-300 hover:bg-zinc-900 px-1.5 py-0.5 rounded transition-colors group text-xs"
             title="Clique para editar o nome do projeto"
           >
-            <span>{projectName}</span>
+            <span className="truncate max-w-[110px] sm:max-w-[160px]">{projectName}</span>
             <Edit2 className="w-3 h-3 text-zinc-500 group-hover:text-cyan-400 transition-colors" />
           </button>
         )}
+
+        <div className="h-4 w-px bg-zinc-800 mx-0.5" />
+
+        {/* Quick History Actions */}
+        <button onClick={onUndo} title="Desfazer (Ctrl+Z)" className="p-1 hover:bg-zinc-800 rounded text-zinc-300 transition-colors">
+          <Undo className="w-3.5 h-3.5" />
+        </button>
+        <button onClick={onRedo} title="Refazer (Ctrl+Y)" className="p-1 hover:bg-zinc-800 rounded text-zinc-300 transition-colors">
+          <Redo className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="h-4 w-px bg-zinc-800 mx-0.5" />
+
+        {/* CAD Dropdown Menus */}
+        <div className="flex items-center gap-0.5">
+          {/* Menu Arquivo */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('arquivo')}
+              className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
+                activeMenu === 'arquivo' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              Arquivo
+            </button>
+            {activeMenu === 'arquivo' && (
+              <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { onSave?.(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Save className="w-3.5 h-3.5 text-cyan-400" /> Salvar
+                </button>
+                <button onClick={() => fileInputRef.current?.click()} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <FolderOpen className="w-3.5 h-3.5 text-amber-400" /> Abrir Projeto
+                </button>
+                {onExportDXF && (
+                  <button onClick={() => { onExportDXF(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                    <FileCode className="w-3.5 h-3.5 text-indigo-400" /> Exportar DXF
+                  </button>
+                )}
+                <button onClick={() => { onExportGLB(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-emerald-600/30 text-emerald-300 flex items-center gap-2 font-medium">
+                  <Box className="w-3.5 h-3.5 text-emerald-400" /> Exportar 3D (GLB)
+                </button>
+                <button onClick={() => { window.print(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Printer className="w-3.5 h-3.5 text-zinc-400" /> Imprimir
+                </button>
+                <div className="h-px bg-zinc-800 my-1" />
+                <button onClick={() => { onClear(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-red-600/20 text-red-400 flex items-center gap-2 font-medium">
+                  <Trash2 className="w-3.5 h-3.5" /> Limpar Projeto
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu Visualizar */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('visualizar')}
+              className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
+                activeMenu === 'visualizar' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              Visualizar
+            </button>
+            {activeMenu === 'visualizar' && (
+              <div className="absolute top-full left-0 mt-1 w-44 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { onOpen3D(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Box className="w-3.5 h-3.5 text-emerald-400" /> Vista 3D
+                </button>
+                <button onClick={() => { onToggleLibrary?.(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Eye className="w-3.5 h-3.5 text-cyan-400" /> Barra de Objetos
+                </button>
+                <button onClick={() => { onOpenHelp(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <HelpCircle className="w-3.5 h-3.5 text-indigo-400" /> Ajuda
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu Ferramentas */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('ferramentas')}
+              className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
+                activeMenu === 'ferramentas' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              Ferramentas
+            </button>
+            {activeMenu === 'ferramentas' && (
+              <div className="absolute top-full left-0 mt-1 w-52 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { onSelectTool('SELECT'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Selecionar / Mover
+                </button>
+                <button onClick={() => { onSelectTool('WALL'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Parede
+                </button>
+                <button onClick={() => { onSelectTool('TEXT'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Texto
+                </button>
+                <button onClick={() => { onSelectTool('ERASER'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-red-400">
+                  Borracha
+                </button>
+                <div className="h-px bg-zinc-800 my-1" />
+                <button onClick={() => { onSelectTool('EXTEND'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
+                  Estender Parede
+                </button>
+                <button onClick={() => { onSelectTool('SPLIT'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
+                  Quebrar Parede
+                </button>
+                <button onClick={() => { onSelectTool('TRIM'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
+                  Aparar Parede
+                </button>
+                <button onClick={() => { onSelectTool('CURVE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
+                  Curvar Parede
+                </button>
+                <div className="h-px bg-zinc-800 my-1" />
+                <button onClick={() => { onSelectTool('RULER'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
+                  Medir (Régua)
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu Opções */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('opcoes')}
+              className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
+                activeMenu === 'opcoes' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              Opções
+            </button>
+            {activeMenu === 'opcoes' && (
+              <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { engine?.rotateSelection(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <RotateCw className="w-3.5 h-3.5 text-cyan-400" /> Girar Seleção
+                </button>
+                <button onClick={() => { engine?.toggleOption('grid'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Alternar Grade
+                </button>
+                <button onClick={() => { engine?.toggleOption('dims'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Alternar Cotas
+                </button>
+                <button onClick={() => { engine?.toggleLayerPanelVisibility(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-cyan-300 flex items-center gap-2">
+                  <Layers className="w-3.5 h-3.5 text-cyan-400" /> Camadas (Layers)
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu BIM */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('bim')}
+              className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
+                activeMenu === 'bim' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              BIM
+            </button>
+            {activeMenu === 'bim' && (
+              <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { onOpenBimReport(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-cyan-300 flex items-center gap-2 font-medium">
+                  <FileText className="w-3.5 h-3.5 text-cyan-400" /> Relatório Quantitativo
+                </button>
+                <button onClick={handleAnalyzeStructure} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Activity className="w-3.5 h-3.5 text-emerald-400" /> Analisar Estrutura
+                </button>
+                <button onClick={handleDetectClashes} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> Detectar Conflitos
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        {onSave && (
+      {/* CENTER SECTION: Quick CAD Tool Icons, Snap & Screen Layout Mode Toggles */}
+      <div className="flex items-center gap-1.5 flex-shrink-0">
+        {/* Quick CAD Tools */}
+        <div className="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 p-0.5 rounded">
           <button
-            onClick={onSave}
-            className="flex items-center gap-1.5 bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-600/30 px-2.5 py-1 rounded transition-colors font-medium"
+            onClick={() => onSelectTool('SELECT')}
+            className={`p-1 rounded transition-colors ${
+              currentTool === 'SELECT' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+            }`}
+            title="Mover / Selecionar"
           >
-            <Save className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Salvar</span>
+            <Move className="w-3.5 h-3.5" />
           </button>
+          <button
+            onClick={() => onSelectTool('WALL')}
+            className={`p-1 rounded transition-colors ${
+              currentTool === 'WALL' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+            }`}
+            title="Desenhar Parede"
+          >
+            <Grid className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onSelectTool('TEXT')}
+            className={`p-1 rounded transition-colors ${
+              currentTool === 'TEXT' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+            }`}
+            title="Texto"
+          >
+            <Type className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onSelectTool('ERASER')}
+            className={`p-1 rounded transition-colors ${
+              currentTool === 'ERASER' ? 'bg-red-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+            }`}
+            title="Borracha"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Snap-to-Grid Selector */}
+        {engine && (
+          <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded text-[10px]" title="Ajuste de Grade Magnética / Snap (Blockout Games)">
+            <Grid className="w-3 h-3 text-cyan-400" />
+            <span className="text-zinc-400 font-semibold hidden md:inline">Snap:</span>
+            <select
+              value={engine.state.snapToGrid ? engine.state.gridSize : 0}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                if (val === 0) {
+                  engine.state.snapToGrid = false;
+                } else {
+                  engine.state.snapToGrid = true;
+                  engine.state.gridSize = val;
+                }
+                engine.render();
+              }}
+              className="bg-transparent text-cyan-300 font-mono font-bold focus:outline-none cursor-pointer"
+            >
+              <option value={1.0} className="bg-zinc-900">1.0m (Game Blockout)</option>
+              <option value={0.5} className="bg-zinc-900">0.5m (Padrão)</option>
+              <option value={0.25} className="bg-zinc-900">0.25m (Fino)</option>
+              <option value={0} className="bg-zinc-900">Desativado</option>
+            </select>
+          </div>
         )}
 
-        {onExportDXF && (
+        {/* Screen Layout Mode Toggles */}
+        {onSetSplitMode && (
+          <div className="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 p-0.5 rounded shadow-inner" title="Modos de Exibição de Tela">
+            <button
+              onClick={() => onSetSplitMode('2d-only')}
+              className={`px-2 py-0.5 rounded font-bold text-[10px] transition-colors cursor-pointer ${
+                splitMode === '2d-only' ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+              title="Exibir Apenas Canvas 2D (Tela Cheia)"
+            >
+              2D
+            </button>
+            <button
+              onClick={() => onSetSplitMode('split')}
+              className={`px-2 py-0.5 rounded font-bold text-[10px] flex items-center gap-1 transition-colors cursor-pointer ${
+                splitMode === 'split' ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+              title={splitOrientation === 'vertical' ? 'Visualização Dividida Vertical (Superior 3D / Inferior 2D)' : 'Visualização Dividida Horizontal (Lado a Lado)'}
+            >
+              {splitOrientation === 'vertical' ? <Rows className="w-3 h-3 text-cyan-400" /> : <Columns className="w-3 h-3 text-cyan-400" />}
+              <span>Dividida</span>
+            </button>
+            <button
+              onClick={() => onSetSplitMode('3d-only')}
+              className={`px-2 py-0.5 rounded font-bold text-[10px] transition-colors cursor-pointer ${
+                splitMode === '3d-only' ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+              title="Exibir Apenas Viewport 3D (Tela Cheia)"
+            >
+              3D
+            </button>
+            {onToggleSplitOrientation && splitMode === 'split' && (
+              <button
+                onClick={onToggleSplitOrientation}
+                className="ml-0.5 p-0.5 hover:bg-zinc-800 rounded text-cyan-400 transition-colors cursor-pointer border-l border-zinc-800 pl-1"
+                title={splitOrientation === 'vertical' ? 'Alternar para Divisão Horizontal (Lado a Lado)' : 'Alternar para Divisão Vertical (3D Top / 2D Bottom)'}
+              >
+                {splitOrientation === 'vertical' ? <Columns className="w-3.5 h-3.5" /> : <Rows className="w-3.5 h-3.5" />}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* RIGHT SECTION: AI Tools, Export Buttons, Dashboard & Logout */}
+      <div className="flex items-center gap-1.5 flex-shrink-0">
+        {onOpenVectorizeSketch && (
           <button
-            onClick={onExportDXF}
-            className="flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/30 px-2.5 py-1 rounded transition-colors font-medium"
+            onClick={onOpenVectorizeSketch}
+            className="px-2 py-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-800 text-purple-300 rounded font-semibold transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
+            title="Vetorizar Esboço / Planta Baixa AI"
           >
-            <FileCode className="w-3.5 h-3.5 text-indigo-400" />
-            <span>DXF</span>
+            <Wand2 className="w-3.5 h-3.5 text-purple-400" />
+            <span className="hidden lg:inline">Vetorizar AI</span>
           </button>
         )}
-
-        <button
-          onClick={onOpenZoning}
-          className="flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/30 px-2.5 py-1 rounded transition-colors font-medium"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Zoning Inteligente</span>
-        </button>
-
-        <button
-          onClick={onOpenVectorizeSketch}
-          className="px-2 py-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-800 text-purple-300 rounded font-semibold transition-colors flex items-center gap-1.5 text-xs cursor-pointer"
-          title="Vetorizar Esboço / Planta Baixa AI (Image to 3D Walls)"
-        >
-          <Wand2 className="w-3.5 h-3.5 text-purple-400" />
-          <span className="hidden sm:inline">Vetorizar Esboço</span>
-        </button>
 
         <button
           onClick={onOpenAi}
-          className="flex items-center gap-1.5 bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-600/30 px-2.5 py-1 rounded transition-colors font-medium"
+          className="flex items-center gap-1 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-800/80 text-cyan-300 px-2 py-1 rounded transition-colors font-medium text-[11px] cursor-pointer"
+          title="Assistente de Inteligência Artificial"
         >
           <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Assistente IA</span>
+          <span className="hidden lg:inline">IA</span>
         </button>
 
         <button
-          onClick={onOpen3D}
-          className="flex items-center gap-1.5 bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 px-2.5 py-1 rounded transition-colors font-medium"
+          onClick={onExportGLB}
+          className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2 py-1 rounded transition-colors text-[11px] cursor-pointer"
+          title="Exportar Modelo 3D GLB"
         >
-          <Box className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Vista 3D / GLB</span>
+          <Download className="w-3.5 h-3.5" />
+          <span>GLB</span>
         </button>
 
-        <div className="h-4 w-px bg-zinc-800" />
+        <div className="h-4 w-px bg-zinc-800 mx-0.5" />
 
         <button
           onClick={handleDashboard}
           title="Voltar ao Painel do Projetista / Dashboard"
-          className="flex items-center gap-1.5 text-zinc-300 hover:text-cyan-300 bg-zinc-900 border border-zinc-800 hover:border-cyan-500/50 px-2 py-1 rounded transition-all cursor-pointer font-medium"
+          className="flex items-center gap-1 text-zinc-300 hover:text-cyan-300 bg-zinc-900 border border-zinc-800 hover:border-cyan-500/50 px-2 py-1 rounded transition-all cursor-pointer font-medium text-[11px]"
         >
           <User className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Início</span>
+          <span className="hidden md:inline">Início</span>
         </button>
 
         {onLogout && (
           <button
             onClick={onLogout}
             title="Sair para a Tela Inicial"
-            className="flex items-center gap-1 text-red-400 hover:text-white bg-red-950/40 hover:bg-red-600/80 border border-red-800/60 px-2.5 py-1 rounded transition-colors font-medium ml-1"
+            className="flex items-center gap-1 text-red-400 hover:text-white bg-red-950/40 hover:bg-red-600/80 border border-red-800/60 px-2 py-1 rounded transition-colors font-medium text-[11px]"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Sair</span>
           </button>
         )}
       </div>

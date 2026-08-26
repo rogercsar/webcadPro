@@ -242,3 +242,170 @@ export async function deleteCustomItemFromDB(id: string): Promise<void> {
     }
   } catch (e) {}
 }
+
+export interface SavedUserProject {
+  id: string;
+  name: string;
+  updatedAt: string;
+  area: number;
+  roomsCount: number;
+  data: any;
+}
+
+/**
+ * Calculates project area and room count from CAD JSON data
+ */
+function calculateProjectStats(cadData: any): { area: number; roomsCount: number } {
+  let area = 0;
+  let roomsCount = 0;
+
+  if (Array.isArray(cadData?.floors) && cadData.floors.length > 0) {
+    roomsCount = cadData.floors.length;
+    area = cadData.floors.reduce((acc: number, f: any) => acc + (f.area || 0), 0);
+  } else if (Array.isArray(cadData?.chains)) {
+    roomsCount = cadData.chains.length;
+    area = cadData.chains.length * 15;
+  }
+
+  return {
+    area: Math.round(area * 10) / 10,
+    roomsCount: Math.max(1, roomsCount)
+  };
+}
+
+/**
+ * Saves project to User Profile (localStorage & Supabase user_projects table)
+ */
+export async function saveUserProjectToStorage(
+  projectName: string,
+  cadData: any,
+  projectId?: string
+): Promise<SavedUserProject> {
+  const stats = calculateProjectStats(cadData);
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+
+  const id = projectId || `proj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+  const projectRecord: SavedUserProject = {
+    id,
+    name: projectName || 'Projeto WebCAD',
+    updatedAt: dateStr,
+    area: stats.area,
+    roomsCount: stats.roomsCount,
+    data: cadData
+  };
+
+  // 1. Save to localStorage
+  try {
+    const saved = localStorage.getItem('webcad_user_projects');
+    const projects: SavedUserProject[] = saved ? JSON.parse(saved) : [];
+    const updated = [projectRecord, ...projects.filter((p) => p.id !== id && p.name !== projectName)];
+    localStorage.setItem('webcad_user_projects', JSON.stringify(updated));
+  } catch (err) {
+    console.warn('localStorage save project notice:', err);
+  }
+
+  // 2. Save/Sync to Supabase user_projects table if authenticated
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      await supabase.from('user_projects').upsert({
+        id: projectRecord.id,
+        user_id: session.user.id,
+        name: projectRecord.name,
+        area: projectRecord.area,
+        rooms_count: projectRecord.roomsCount,
+        data: cadData,
+        updated_at: now.toISOString()
+      });
+    }
+  } catch (err) {
+    console.warn('Supabase user_projects save notice:', err);
+  }
+
+  return projectRecord;
+}
+
+/**
+ * Retrieves all user projects from Supabase & localStorage
+ */
+export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> {
+  let cloudProjects: SavedUserProject[] = [];
+
+  // Try fetching from Supabase Database if logged in
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data, error } = await supabase
+        .from('user_projects')
+        .select('*')
+        .eq('user_id', session.user.id)
+        .order('updated_at', { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        cloudProjects = data.map((d: any) => ({
+          id: d.id,
+          name: d.name,
+          updatedAt: new Date(d.updated_at).toLocaleDateString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          area: d.area || 0,
+          roomsCount: d.rooms_count || 0,
+          data: d.data
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn('Supabase fetch projects notice:', err);
+  }
+
+  // Read local projects
+  let localProjects: SavedUserProject[] = [];
+  try {
+    const saved = localStorage.getItem('webcad_user_projects');
+    if (saved) {
+      localProjects = JSON.parse(saved);
+    }
+  } catch (err) {}
+
+  // Merge cloud & local projects (cloud takes priority for same id/name)
+  const map = new Map<string, SavedUserProject>();
+  localProjects.forEach((p) => map.set(p.name, p));
+  cloudProjects.forEach((p) => map.set(p.name, p));
+
+  return Array.from(map.values());
+}
+
+/**
+ * Deletes a project from User Profile (localStorage & Supabase user_projects table)
+ */
+export async function deleteUserProjectFromStorage(id: string): Promise<void> {
+  // Delete from Supabase
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      await supabase.from('user_projects').delete().eq('id', id).eq('user_id', session.user.id);
+    }
+  } catch (e) {}
+
+  // Delete from localStorage
+  try {
+    const saved = localStorage.getItem('webcad_user_projects');
+    if (saved) {
+      const projects: SavedUserProject[] = JSON.parse(saved);
+      const updated = projects.filter((p) => p.id !== id);
+      localStorage.setItem('webcad_user_projects', JSON.stringify(updated));
+    }
+  } catch (e) {}
+}

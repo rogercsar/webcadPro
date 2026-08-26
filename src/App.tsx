@@ -1,11 +1,12 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Topbar } from './components/Topbar';
-import { Toolbar } from './components/Toolbar';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { Canvas2D } from './components/Canvas2D';
 import { ZoningModal } from './components/ZoningModal';
 import { ThreeViewerModal } from './components/ThreeViewerModal';
+import { ThreeViewport } from './components/ThreeViewport';
+import { Columns, Maximize2 } from 'lucide-react';
 import { BimReportModal } from './components/BimReportModal';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { HelpModal } from './components/HelpModal';
@@ -19,6 +20,7 @@ import { CadCanvasEngine } from './engine/cadCanvasEngine';
 import { exportProjectToGLB } from './engine/glbExporter';
 import { ToolType, ItemObject, FloorPolygon, BimMetadata, CadProject } from './lib/types';
 import { UserProfileData } from './components/ProfileModal';
+import { saveUserProjectToStorage } from './lib/storage';
 import { supabase } from './lib/supabase';
 
 export const App: React.FC = () => {
@@ -96,6 +98,12 @@ export const App: React.FC = () => {
   }, [currentView]);
 
   const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
+  const [splitMode, setSplitMode] = useState<'2d-only' | 'split' | '3d-only'>('split');
+  const [splitOrientation, setSplitOrientation] = useState<'horizontal' | 'vertical'>('vertical');
+  const [splitRatio, setSplitRatio] = useState<number>(0.5);
+  const [isResizingSplit, setIsResizingSplit] = useState<boolean>(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+
   const [isZoningOpen, setIsZoningOpen] = useState(false);
   const [is3DOpen, setIs3DOpen] = useState(false);
   const [isBimReportOpen, setIsBimReportOpen] = useState(false);
@@ -105,7 +113,60 @@ export const App: React.FC = () => {
   const [isLibraryVisible, setIsLibraryVisible] = useState(true);
   const [activeDialog, setActiveDialog] = useState<DialogOptions | null>(null);
 
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
+
+  const handleSetSplitMode = useCallback((mode: '2d-only' | 'split' | '3d-only') => {
+    setSplitMode(mode);
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 100);
+  }, []);
+
+  const handleToggleSplitOrientation = useCallback(() => {
+    setSplitOrientation((prev) => (prev === 'vertical' ? 'horizontal' : 'vertical'));
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 100);
+  }, []);
+
+  const handleSplitterMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingSplit(true);
+  };
+
+  useEffect(() => {
+    if (!isResizingSplit) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+
+      let newRatio = 0.5;
+      if (splitOrientation === 'vertical') {
+        const offsetY = e.clientY - rect.top;
+        newRatio = offsetY / rect.height;
+      } else {
+        const offsetX = e.clientX - rect.left;
+        newRatio = offsetX / rect.width;
+      }
+
+      const clampedRatio = Math.max(0.15, Math.min(0.85, newRatio));
+      setSplitRatio(clampedRatio);
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingSplit(false);
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizingSplit, splitOrientation]);
 
   const handleStateChange = useCallback(() => {
     if (engineRef.current) {
@@ -358,9 +419,16 @@ export const App: React.FC = () => {
       <Dashboard
         userProfile={userProfile}
         onUpdateUserProfile={(updated) => setUserProfile(updated)}
-        onOpenProject={(proj) => {
-          if (proj?.name) setActiveProjectName(proj.name);
+        onOpenProject={(projData, name) => {
+          if (name) setActiveProjectName(name);
           handleSetView('editor');
+          if (projData && Object.keys(projData).length > 0) {
+            setTimeout(() => {
+              if (engineRef.current) {
+                engineRef.current.loadProjectData(projData);
+              }
+            }, 150);
+          }
         }}
         onLogout={handleLogout}
       />
@@ -369,42 +437,26 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden font-sans select-none">
-      {/* Top Header Navigation */}
+      {/* Unified Top Header Navigation */}
       <Topbar
         projectName={activeProjectName}
         onRenameProject={(newName) => setActiveProjectName(newName)}
-        onSave={() => {
-          setActiveDialog({
-            type: 'alert',
-            title: 'Projeto Salvo',
-            message: 'Todas as alterações do projeto foram salvas com sucesso!'
-          });
-        }}
-        onExportDXF={() => {
-          if (engineRef.current) {
-            const dxf = engineRef.current.exportDXF();
-            const blob = new Blob([dxf], { type: 'application/dxf' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `${activeProjectName}.dxf`;
-            a.click();
-          }
-        }}
-        onOpenZoning={() => setIsZoningOpen(true)}
-        onOpenVectorizeSketch={() => setIsVectorizeSketchOpen(true)}
-        onOpen3D={() => setIs3DOpen(true)}
-        onOpenAi={() => setIsAiOpen(true)}
-        onBackToDashboard={() => handleSetView('dashboard')}
-      />
-
-      {/* Primary Toolbar (Commands & Tool Groups) */}
-      <Toolbar
         currentTool={currentTool}
         onSelectTool={handleSelectTool}
         onUndo={() => engineRef.current?.undo()}
         onRedo={() => engineRef.current?.redo()}
         onOpen3D={() => setIs3DOpen(true)}
         onExportGLB={handleExportGLB}
+        onExportDXF={() => {
+          if (engineRef.current) {
+            const dxf = engineRef.current.exportDXF();
+            const blob = new Blob([dxf], { type: 'application/dxf' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${activeProjectName.toLowerCase().replace(/\s+/g, '_')}.dxf`;
+            a.click();
+          }
+        }}
         onOpenBimReport={() => setIsBimReportOpen(true)}
         onOpenZoning={() => setIsZoningOpen(true)}
         onOpenHelp={() => setIsHelpOpen(true)}
@@ -412,12 +464,45 @@ export const App: React.FC = () => {
         onOpenVectorizeSketch={() => setIsVectorizeSketchOpen(true)}
         onClear={handleClear}
         onToggleLibrary={() => setIsLibraryVisible((prev) => !prev)}
+        onSave={async () => {
+          if (engineRef.current) {
+            const projectData = {
+              chains: engineRef.current.chains,
+              chainProperties: engineRef.current.chainProperties,
+              hostedObjs: engineRef.current.hostedObjs,
+              floors: engineRef.current.floors,
+              items: engineRef.current.items,
+              wiresPipes: engineRef.current.wiresPipes
+            };
+
+            await saveUserProjectToStorage(activeProjectName, projectData);
+
+            const jsonStr = JSON.stringify(projectData, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${activeProjectName.toLowerCase().replace(/\s+/g, '_')}.json`;
+            a.click();
+
+            setActiveDialog({
+              type: 'alert',
+              title: 'Projeto Salvo com Sucesso',
+              message: `O projeto "${activeProjectName}" foi salvo no seu Perfil de Projetista e sincronizado no Supabase Cloud!`
+            });
+          }
+        }}
+        onBackToDashboard={() => handleSetView('dashboard')}
+        onLogout={handleLogout}
+        splitMode={splitMode}
+        onSetSplitMode={handleSetSplitMode}
+        splitOrientation={splitOrientation}
+        onToggleSplitOrientation={handleToggleSplitOrientation}
         engine={engineRef.current}
       />
 
-      {/* Main Workspace Body */}
+      {/* Main Workspace Body: Split-Screen or Single Panel Layout */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Properties Panel (Left) */}
+        {/* Properties Panel (Left Sidebar) */}
         <PropertiesPanel
           selectedItem={selectedItem}
           selectedFloor={selectedFloor}
@@ -429,10 +514,85 @@ export const App: React.FC = () => {
           onUpdateText={handleUpdateText}
         />
 
-        {/* 2D Canvas Area */}
-        <Canvas2D engineRef={engineRef} onStateChange={handleStateChange} />
+        {/* Central Split-Screen Workspace (3D Viewport Top & 2D Canvas Bottom with Dynamic Drag Splitter) */}
+        <div
+          ref={splitContainerRef}
+          className={`flex-1 relative flex overflow-hidden ${
+            isResizingSplit ? 'select-none' : ''
+          } ${splitOrientation === 'vertical' ? 'flex-col' : 'flex-row'}`}
+        >
+          {/* 3D Panel */}
+          <div
+            style={{
+              flex: splitMode === 'split' ? `0 0 ${splitRatio * 100}%` : undefined
+            }}
+            className={`transition-all ${isResizingSplit ? 'duration-0' : 'duration-300'} relative ${
+              splitMode === '3d-only'
+                ? 'w-full h-full'
+                : splitMode === 'split'
+                ? 'overflow-hidden'
+                : 'hidden'
+            }`}
+          >
+            <ThreeViewport
+              engine={engineRef.current}
+              projectName={activeProjectName}
+              tick={tick}
+              splitMode={splitMode}
+              onSetSplitMode={handleSetSplitMode}
+            />
+          </div>
 
-        {/* Library Sidebar (Right Toolbar with Vegetation categories) */}
+          {/* Interactive Draggable Splitter Handle Bar */}
+          {splitMode === 'split' && (
+            <div
+              onMouseDown={handleSplitterMouseDown}
+              className={`group flex items-center justify-center bg-zinc-800 hover:bg-cyan-600 active:bg-cyan-500 transition-colors z-20 shadow-md ${
+                splitOrientation === 'vertical'
+                  ? 'h-2 w-full cursor-row-resize border-y border-zinc-700/60'
+                  : 'w-2 h-full cursor-col-resize border-x border-zinc-700/60'
+              }`}
+              title="Clique e arraste para redimensionar o tamanho dos painéis 2D e 3D"
+            >
+              <div
+                className={`bg-zinc-400 group-hover:bg-white rounded-full transition-colors ${
+                  splitOrientation === 'vertical' ? 'w-10 h-1' : 'w-1 h-10'
+                }`}
+              />
+            </div>
+          )}
+
+          {/* 2D Panel */}
+          <div
+            style={{
+              flex: splitMode === 'split' ? `0 0 ${(1 - splitRatio) * 100}%` : undefined
+            }}
+            className={`transition-all ${isResizingSplit ? 'duration-0' : 'duration-300'} relative ${
+              splitMode === '2d-only'
+                ? 'w-full h-full'
+                : splitMode === 'split'
+                ? 'overflow-hidden'
+                : 'hidden'
+            }`}
+          >
+            {splitMode === 'split' && (
+              <div className="absolute top-2 right-4 z-20 flex items-center gap-1 bg-zinc-950/90 border border-zinc-800 px-2 py-1 rounded shadow-lg">
+                <button
+                  onClick={() => handleSetSplitMode('2d-only')}
+                  className="flex items-center gap-1 text-[10px] font-bold text-zinc-300 hover:text-cyan-400 cursor-pointer"
+                  title="Expandir 2D para Tela Cheia"
+                >
+                  <Maximize2 className="w-3 h-3 text-cyan-400" />
+                  <span>2D Tela Cheia</span>
+                </button>
+              </div>
+            )}
+
+            <Canvas2D engineRef={engineRef} onStateChange={handleStateChange} />
+          </div>
+        </div>
+
+        {/* Library Sidebar (Right Toolbar) */}
         {isLibraryVisible && (
           <LibrarySidebar currentTool={currentTool} onSelectTool={handleSelectTool} />
         )}

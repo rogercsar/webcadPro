@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { WallChain, HostedObject, FloorPolygon, ItemObject, WireOrPipe, BimMetadata, Point2D } from '../lib/types';
 
 export const WALL_H = 2.8;
+
+// Shared Draco Decoder Loader for Compressed GLTF/GLB models from AI and 3D Modeling tools
+let sharedDracoLoader: DRACOLoader | null = null;
+function getDracoLoader(): DRACOLoader {
+  if (!sharedDracoLoader) {
+    sharedDracoLoader = new DRACOLoader();
+    sharedDracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+  }
+  return sharedDracoLoader;
+}
 
 // Create material library
 export function createMaterialLibrary() {
@@ -492,6 +504,74 @@ export function buildFurnitureMesh(
       wheelMesh.position.set(wx, wy, wz);
       group.add(wheelMesh);
     });
+  } else if (item.type === 'PLAYER_SPAWN') {
+    const ringGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.1, 16);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3 });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.position.y = 0.05;
+    group.add(ringMesh);
+
+    const capsuleGeo = new THREE.CapsuleGeometry(0.35, 1.1, 8, 16);
+    const capsuleMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.4 });
+    const capsuleMesh = new THREE.Mesh(capsuleGeo, capsuleMat);
+    capsuleMesh.position.y = 0.95;
+    capsuleMesh.castShadow = true;
+    group.add(capsuleMesh);
+
+    const arrowGeo = new THREE.ConeGeometry(0.25, 0.5, 12);
+    arrowGeo.rotateX(-Math.PI / 2);
+    const arrowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+    const arrowMesh = new THREE.Mesh(arrowGeo, arrowMat);
+    arrowMesh.position.set(0, 1.8, 0.4);
+    group.add(arrowMesh);
+  } else if (item.type === 'ENEMY_SPAWN') {
+    const ringGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.1, 16);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.position.y = 0.05;
+    group.add(ringMesh);
+
+    const enemyGeo = new THREE.OctahedronGeometry(0.5);
+    const enemyMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.7 });
+    const enemyMesh = new THREE.Mesh(enemyGeo, enemyMat);
+    enemyMesh.position.y = 0.9;
+    enemyMesh.castShadow = true;
+    group.add(enemyMesh);
+  } else if (item.type === 'CHECKPOINT') {
+    const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.5, 8);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.8, roughness: 0.2 });
+    const poleMesh = new THREE.Mesh(poleGeo, poleMat);
+    poleMesh.position.y = 1.25;
+    poleMesh.castShadow = true;
+    group.add(poleMesh);
+
+    const flagGeo = new THREE.BoxGeometry(0.02, 0.6, 0.9);
+    const flagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+    const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+    flagMesh.position.set(0, 2.0, 0.45);
+    flagMesh.castShadow = true;
+    group.add(flagMesh);
+  } else if (item.type === 'TRIGGER_BOX') {
+    const w = item.bimData?.width || 3.0;
+    const h = item.bimData?.height || 2.5;
+    const d = item.bimData?.depth || 3.0;
+    const triggerGeo = new THREE.BoxGeometry(w, h, d);
+    const triggerMat = new THREE.MeshPhysicalMaterial({
+      color: 0x06b6d4,
+      transparent: true,
+      opacity: 0.25,
+      roughness: 0.1,
+      transmission: 0.8
+    });
+    const triggerMesh = new THREE.Mesh(triggerGeo, triggerMat);
+    triggerMesh.position.y = h / 2;
+    group.add(triggerMesh);
+
+    const edges = new THREE.EdgesGeometry(triggerGeo);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x06b6d4, linewidth: 2 });
+    const wireframe = new THREE.LineSegments(edges, lineMat);
+    wireframe.position.y = h / 2;
+    group.add(wireframe);
   } else {
     // Generic fallback furniture box
     const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
@@ -519,18 +599,19 @@ export function buildFurnitureMesh(
   return group;
 }
 
-export type GroundTerrainType = 'earth' | 'grass' | 'concrete' | 'asphalt' | 'tiles' | 'wood';
+export type GroundTerrainType = 'earth' | 'grass' | 'concrete' | 'asphalt' | 'tiles' | 'wood' | 'greybox';
 
 export const GROUND_TERRAIN_CONFIGS: Record<
   GroundTerrainType,
-  { label: string; color: number; roughness: number; metalness: number; textureType?: 'grass' | 'tile' | 'wood' | 'brick' }
+  { label: string; color: number; roughness: number; metalness: number; textureType?: 'grass' | 'tile' | 'wood' | 'brick' | 'greybox' }
 > = {
   earth: { label: 'Terreno: Terra / Solo Marrom', color: 0x6e4e37, roughness: 0.85, metalness: 0.0 },
   grass: { label: 'Terreno: Grama / Jardim', color: 0x3d7e43, roughness: 0.9, metalness: 0.0, textureType: 'grass' },
   concrete: { label: 'Terreno: Cimento / Calçada', color: 0x8c8c94, roughness: 0.7, metalness: 0.1 },
   asphalt: { label: 'Terreno: Asfalto / Vaga', color: 0x38383c, roughness: 0.8, metalness: 0.2 },
   tiles: { label: 'Terreno: Piso Cerâmico', color: 0xdededc, roughness: 0.3, metalness: 0.1, textureType: 'tile' },
-  wood: { label: 'Terreno: Deck de Madeira', color: 0x8a5a36, roughness: 0.6, metalness: 0.0, textureType: 'wood' }
+  wood: { label: 'Terreno: Deck de Madeira', color: 0x8a5a36, roughness: 0.6, metalness: 0.0, textureType: 'wood' },
+  greybox: { label: 'Prototipagem: Greybox / Grid Games', color: 0x71717a, roughness: 0.9, metalness: 0.0, textureType: 'greybox' }
 };
 
 /**
@@ -977,16 +1058,23 @@ export function build3DSceneObjects(
   return rootGroup;
 }
 
+export interface LoadedGLTFResult {
+  group: THREE.Group;
+  size: { width: number; height: number; depth: number };
+  boundingBox: THREE.Box3;
+}
+
 /**
- * 1. Importação de Modelos 3D externos (.glb / .gltf)
+ * 1. Importação de Modelos 3D externos (.glb / .gltf com suporte DRACO)
  * Loads an external 3D GLTF/GLB model file or URL and integrates it into Three.js scene.
  */
 export async function loadExternalGLTFModel(
   fileOrUrl: File | ArrayBuffer | string,
   targetContainer?: THREE.Scene | THREE.Group,
   options: { scale?: number; position?: THREE.Vector3 } = {}
-): Promise<THREE.Group> {
+): Promise<LoadedGLTFResult> {
   const loader = new GLTFLoader();
+  loader.setDRACOLoader(getDracoLoader());
 
   let arrayBuffer: ArrayBuffer;
   if (fileOrUrl instanceof File) {
@@ -1000,8 +1088,8 @@ export async function loadExternalGLTFModel(
         fileOrUrl,
         (gltf) => {
           const modelGroup = gltf.scene;
-          processAndCenterLoadedGLTF(modelGroup, targetContainer, options);
-          resolve(modelGroup);
+          const res = processAndCenterLoadedGLTF(modelGroup, targetContainer, options);
+          resolve(res);
         },
         undefined,
         (err) => reject(err)
@@ -1015,8 +1103,8 @@ export async function loadExternalGLTFModel(
       '',
       (gltf) => {
         const modelGroup = gltf.scene;
-        processAndCenterLoadedGLTF(modelGroup, targetContainer, options);
-        resolve(modelGroup);
+        const res = processAndCenterLoadedGLTF(modelGroup, targetContainer, options);
+        resolve(res);
       },
       (err) => reject(err)
     );
@@ -1027,14 +1115,35 @@ function processAndCenterLoadedGLTF(
   modelGroup: THREE.Group,
   targetContainer?: THREE.Scene | THREE.Group,
   options: { scale?: number; position?: THREE.Vector3 } = {}
-) {
+): LoadedGLTFResult {
   modelGroup.name = `ImportedGLTF_${Date.now()}`;
 
-  // Enable shadows for all sub-meshes
+  // Enable shadows and sanitize PBR textures
   modelGroup.traverse((child) => {
     if (child instanceof THREE.Mesh) {
       child.castShadow = true;
       child.receiveShadow = true;
+
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach((mat) => {
+        if (!mat) return;
+
+        if ('map' in mat && mat.map) {
+          mat.map.colorSpace = THREE.SRGBColorSpace;
+          mat.map.needsUpdate = true;
+        }
+
+        if ('emissiveMap' in mat && (mat as any).emissiveMap) {
+          (mat as any).emissiveMap.colorSpace = THREE.SRGBColorSpace;
+        }
+
+        if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial) {
+          mat.roughness = Math.min(1.0, Math.max(0.05, mat.roughness ?? 0.7));
+          mat.metalness = Math.min(1.0, Math.max(0.0, mat.metalness ?? 0.1));
+          mat.envMapIntensity = 1.0;
+        }
+        mat.needsUpdate = true;
+      });
     }
   });
 
@@ -1061,6 +1170,117 @@ function processAndCenterLoadedGLTF(
   if (targetContainer) {
     targetContainer.add(modelGroup);
   }
+
+  return {
+    group: modelGroup,
+    size: {
+      width: parseFloat(size.x.toFixed(2)),
+      height: parseFloat(size.y.toFixed(2)),
+      depth: parseFloat(size.z.toFixed(2))
+    },
+    boundingBox: bbox
+  };
+}
+
+/**
+ * 2. Importação de Modelos 3D externos (.obj)
+ * Loads an external Wavefront .OBJ 3D model file or string and integrates it into Three.js scene.
+ */
+export async function loadExternalOBJModel(
+  fileOrUrl: File | ArrayBuffer | string,
+  targetContainer?: THREE.Scene | THREE.Group,
+  options: { scale?: number; position?: THREE.Vector3 } = {}
+): Promise<LoadedGLTFResult> {
+  const loader = new OBJLoader();
+
+  let textContent: string;
+  if (fileOrUrl instanceof File) {
+    textContent = await fileOrUrl.text();
+  } else if (fileOrUrl instanceof ArrayBuffer) {
+    const decoder = new TextDecoder('utf-8');
+    textContent = decoder.decode(fileOrUrl);
+  } else {
+    return new Promise((resolve, reject) => {
+      loader.load(
+        fileOrUrl,
+        (objGroup) => {
+          const res = processAndCenterLoadedOBJ(objGroup, targetContainer, options);
+          resolve(res);
+        },
+        undefined,
+        (err) => reject(err)
+      );
+    });
+  }
+
+  const objGroup = loader.parse(textContent);
+  return processAndCenterLoadedOBJ(objGroup, targetContainer, options);
+}
+
+function processAndCenterLoadedOBJ(
+  objGroup: THREE.Group,
+  targetContainer?: THREE.Scene | THREE.Group,
+  options: { scale?: number; position?: THREE.Vector3 } = {}
+): LoadedGLTFResult {
+  objGroup.name = `ImportedOBJ_${Date.now()}`;
+
+  // Process materials, default fallback material, and shadows
+  objGroup.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+
+      if (!child.material || (Array.isArray(child.material) && child.material.length === 0)) {
+        child.material = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.7, metalness: 0.1 });
+      } else {
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((mat) => {
+          if (!mat || mat.type === 'MeshBasicMaterial') {
+            mat = new THREE.MeshStandardMaterial({ color: (mat as any)?.color || 0xcccccc, roughness: 0.7 });
+          }
+          if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial) {
+            mat.roughness = Math.min(1.0, Math.max(0.05, mat.roughness ?? 0.7));
+            mat.metalness = Math.min(1.0, Math.max(0.0, mat.metalness ?? 0.1));
+          }
+          mat.needsUpdate = true;
+        });
+      }
+    }
+  });
+
+  // Calculate Bounding Box and center at y = 0
+  const bbox = new THREE.Box3().setFromObject(objGroup);
+  const size = new THREE.Vector3();
+  bbox.getSize(size);
+  const center = new THREE.Vector3();
+  bbox.getCenter(center);
+
+  // Position base on ground plane
+  objGroup.position.x -= center.x;
+  objGroup.position.z -= center.z;
+  objGroup.position.y -= bbox.min.y;
+
+  if (options.scale) {
+    objGroup.scale.setScalar(options.scale);
+  }
+
+  if (options.position) {
+    objGroup.position.add(options.position);
+  }
+
+  if (targetContainer) {
+    targetContainer.add(objGroup);
+  }
+
+  return {
+    group: objGroup,
+    size: {
+      width: parseFloat(size.x.toFixed(2)),
+      height: parseFloat(size.y.toFixed(2)),
+      depth: parseFloat(size.z.toFixed(2))
+    },
+    boundingBox: bbox
+  };
 }
 
 export interface DynamicTextureOptions {
@@ -1162,7 +1382,9 @@ export async function applyDynamicTexture(
 /**
  * Generates seamless procedural canvas texture data URLs for quick testing (Wood, Tile, Brick, Marble, Grass).
  */
-export function generateProceduralTexture(type: 'wood' | 'tile' | 'brick' | 'marble' | 'grass'): string {
+export function generateProceduralTexture(
+  type: 'wood' | 'tile' | 'brick' | 'marble' | 'grass' | 'greybox'
+): string {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -1230,6 +1452,22 @@ export function generateProceduralTexture(type: 'wood' | 'tile' | 'brick' | 'mar
     for (let i = 0; i < 2000; i++) {
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
     }
+  } else if (type === 'greybox') {
+    ctx.fillStyle = '#71717a';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.fillStyle = '#52525b';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillRect(256, 256, 256, 256);
+
+    ctx.strokeStyle = '#a1a1aa';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(0, 0, 512, 512);
+
+    ctx.fillStyle = '#f4f4f5';
+    ctx.font = 'bold 28px Fira Code, monospace';
+    ctx.fillText('1m', 20, 48);
+    ctx.fillText('BLOCKOUT', 20, 90);
   }
 
   return canvas.toDataURL('image/png');

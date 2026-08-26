@@ -79,6 +79,23 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     }
   };
 
+  // Close active menu automatically when clicking anywhere else on the screen
+  React.useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.toolbar-container')) {
+        setActiveMenu(null);
+        setIsAlignSubmenuOpen(false);
+      }
+    };
+    if (activeMenu) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [activeMenu]);
+
   const handleSave = () => {
     if (!engine) return;
     const projectData = {
@@ -148,7 +165,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   };
 
   return (
-    <div className="h-10 bg-zinc-900 border-b border-zinc-800 px-3 flex items-center justify-between text-xs select-none z-20">
+    <div className="toolbar-container h-10 bg-zinc-900 border-b border-zinc-800 px-3 flex items-center justify-between text-xs select-none z-20">
       <input
         type="file"
         ref={fileInputRef}
@@ -550,6 +567,33 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       </div>
 
       <div className="flex items-center gap-2">
+        {/* Snap-to-Grid Selector for Game Level Blockouts */}
+        {engine && (
+          <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-2 py-0.5 rounded text-[10px]" title="Ajuste de Grade Magnética / Snap (Blockout Games)">
+            <Grid className="w-3 h-3 text-cyan-400" />
+            <span className="text-zinc-400 font-semibold hidden sm:inline">Snap:</span>
+            <select
+              value={engine.state.snapToGrid ? engine.state.gridSize : 0}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                if (val === 0) {
+                  engine.state.snapToGrid = false;
+                } else {
+                  engine.state.snapToGrid = true;
+                  engine.state.gridSize = val;
+                }
+                engine.render();
+              }}
+              className="bg-transparent text-cyan-300 font-mono font-bold focus:outline-none cursor-pointer"
+            >
+              <option value={1.0} className="bg-zinc-900">1.0m (Game Blockout)</option>
+              <option value={0.5} className="bg-zinc-900">0.5m (Padrão)</option>
+              <option value={0.25} className="bg-zinc-900">0.25m (Fino)</option>
+              <option value={0} className="bg-zinc-900">Desativado</option>
+            </select>
+          </div>
+        )}
+
         <button
           onClick={onExportGLB}
           className="flex items-center gap-1.5 bg-cyan-500 hover:bg-cyan-600 text-zinc-950 font-semibold px-3 py-1 rounded transition-colors"

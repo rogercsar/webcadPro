@@ -38,6 +38,11 @@ import {
   Truck,
   Bike,
   Mountain,
+  Gamepad2,
+  UserCheck,
+  Target,
+  Flag,
+  BoxSelect,
   LucideIcon
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
@@ -101,6 +106,17 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   // Base built-in categories definitions
   const categories: LibraryCategory[] = useMemo(() => {
     const baseCats: LibraryCategory[] = [
+      {
+        id: 'gamedev',
+        title: 'Game Level & Entidades',
+        icon: Gamepad2,
+        items: [
+          { id: 'PLAYER_SPAWN', label: 'Player Spawn (Inicial)', icon: UserCheck, color: 'text-emerald-400' },
+          { id: 'ENEMY_SPAWN', label: 'Enemy Spawn (Inimigo)', icon: Target, color: 'text-red-400' },
+          { id: 'CHECKPOINT', label: 'Checkpoint (Bandeira)', icon: Flag, color: 'text-amber-400' },
+          { id: 'TRIGGER_BOX', label: 'Trigger Box (Colisão)', icon: BoxSelect, color: 'text-cyan-400' }
+        ]
+      },
       {
         id: 'terrenos',
         title: 'Terrenos & Chão Base',
@@ -278,8 +294,22 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
       .filter((cat) => cat.items.length > 0);
   }, [categories, searchQuery]);
 
+  // Automatically close open accordion categories when clicking anywhere else on screen
+  React.useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.library-sidebar-container')) {
+        setOpenCategoryIds([]);
+      }
+    };
+    if (openCategoryIds.length > 0) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [openCategoryIds]);
+
   return (
-    <aside className="w-52 bg-zinc-900/95 border-l border-zinc-800 flex flex-col h-full z-10 select-none shadow-xl backdrop-blur-md">
+    <aside className="library-sidebar-container w-52 bg-zinc-900/95 border-l border-zinc-800 flex flex-col h-full z-10 select-none shadow-xl backdrop-blur-md">
       {/* Header Title, Search Bar & Import Object Button */}
       <div className="p-2 border-b border-zinc-800 flex flex-col gap-1.5 bg-zinc-950/60">
         <div className="flex items-center justify-between">

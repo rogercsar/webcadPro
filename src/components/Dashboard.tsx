@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Plus,
@@ -16,21 +16,13 @@ import {
 import { CadProject } from '../lib/types';
 import { generateZonedLayout, convertZonedLayoutToCADData } from '../engine/zoningEngine';
 import { ProfileModal, UserProfileData } from './ProfileModal';
+import { getUserProjectsFromStorage, deleteUserProjectFromStorage, SavedUserProject } from '../lib/storage';
 
 interface DashboardProps {
   userProfile?: UserProfileData;
   onUpdateUserProfile?: (updated: UserProfileData) => void;
-  onOpenProject: (projectData?: Partial<CadProject>) => void;
+  onOpenProject: (projectData?: Partial<CadProject>, name?: string) => void;
   onLogout: () => void;
-}
-
-interface SavedProjectMeta {
-  id: string;
-  name: string;
-  updatedAt: string;
-  area: number;
-  roomsCount: number;
-  data: Partial<CadProject>;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -59,9 +51,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [projects, setProjects] = useState<SavedUserProject[]>([]);
 
-  // Initial projects list (empty slate for new user)
-  const [projects, setProjects] = useState<SavedProjectMeta[]>([]);
+  useEffect(() => {
+    getUserProjectsFromStorage().then((list) => {
+      setProjects(list);
+    });
+  }, []);
 
   const handleCreateNewProject = (templateType: 'empty' | 'zoned') => {
     if (templateType === 'zoned') {
@@ -72,15 +68,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
           { name: 'Kitchen', width: 4, height: 3, zone: 'service' }
         ])
       );
-      onOpenProject(zonedData);
+      onOpenProject(zonedData, 'Projeto Zoned IA');
     } else {
-      onOpenProject({}); // empty project
+      onOpenProject({}, 'Novo Projeto CAD');
     }
   };
 
-  const handleDeleteProject = (e: React.MouseEvent, id: string) => {
+  const handleDeleteProject = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    setProjects(projects.filter((p) => p.id !== id));
+    await deleteUserProjectFromStorage(id);
+    setProjects((prev) => prev.filter((p) => p.id !== id));
   };
 
   return (
@@ -245,7 +242,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               projects.map((proj) => (
                 <div
                   key={proj.id}
-                  onClick={() => onOpenProject(proj.data)}
+                  onClick={() => onOpenProject(proj.data, proj.name)}
                   className="bg-zinc-900/80 border border-zinc-800 hover:border-cyan-500/50 p-5 rounded-xl flex flex-col justify-between cursor-pointer transition-all hover:-translate-y-1 hover:shadow-xl group select-none"
                 >
                   <div>

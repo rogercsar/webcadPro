@@ -48,6 +48,10 @@ export type ToolType =
   | 'TERRAIN_ASPHALT'
   | 'TERRAIN_TILES'
   | 'TERRAIN_WOOD'
+  | 'PLAYER_SPAWN'
+  | 'ENEMY_SPAWN'
+  | 'CHECKPOINT'
+  | 'TRIGGER_BOX'
   | (string & {});
 
 export type RoomZone = 'social' | 'private' | 'service';

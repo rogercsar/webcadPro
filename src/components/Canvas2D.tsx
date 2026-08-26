@@ -27,6 +27,14 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({ engineRef, onStateChange }) 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
 
+    // ResizeObserver to detect layout changes (e.g. sidebar toggle)
+    const resizeObserver = new ResizeObserver(() => {
+      resizeCanvas();
+    });
+    if (canvas.parentElement) {
+      resizeObserver.observe(canvas.parentElement);
+    }
+
     // Non-passive wheel event listener to fix browser preventDefault warning
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -50,6 +58,7 @@ export const Canvas2D: React.FC<Canvas2DProps> = ({ engineRef, onStateChange }) 
     window.addEventListener('keydown', handleGlobalKeyDown);
 
     return () => {
+      resizeObserver.disconnect();
       canvas.removeEventListener('wheel', handleWheel);
       window.removeEventListener('resize', resizeCanvas);
       window.removeEventListener('keydown', handleGlobalKeyDown);

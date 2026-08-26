@@ -7,6 +7,7 @@ import { CadCanvasEngine } from '../engine/cadCanvasEngine';
 import {
   build3DSceneObjects,
   loadExternalGLTFModel,
+  loadExternalOBJModel,
   applyDynamicTexture,
   generateProceduralTexture,
   generateCloudSkyTexture,
@@ -14,6 +15,7 @@ import {
   GROUND_TERRAIN_CONFIGS
 } from '../engine/threeRenderEngine';
 import { exportProjectToGLB } from '../engine/glbExporter';
+import { exportProjectToOBJ } from '../engine/objExporter';
 
 interface ThreeViewerModalProps {
   isOpen: boolean;
@@ -44,6 +46,7 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
   const [sunAzimuth, setSunAzimuth] = useState<number>(90);
   const [selectedGroundTerrain, setSelectedGroundTerrain] = useState<GroundTerrainType>('earth');
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [isExportingOBJ, setIsExportingOBJ] = useState<boolean>(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [selectedTexturePreset, setSelectedTexturePreset] = useState<string>('wood');
   const [textureRepeat, setTextureRepeat] = useState<number>(4);
@@ -371,17 +374,53 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     }
   };
 
-  const handleGLTFFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExportOBJ = async () => {
+    if (!engine) return;
+    setIsExportingOBJ(true);
+    try {
+      const cleanName = (projectName || 'novo_projeto')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_\-]/gi, '_');
+      await exportProjectToOBJ(
+        engine.chains,
+        engine.chainProperties,
+        engine.hostedObjs,
+        engine.floors,
+        engine.items,
+        engine.wiresPipes,
+        { filename: `${cleanName}.obj` }
+      );
+      setStatusNotice('Projeto exportado para .OBJ com sucesso!');
+      setTimeout(() => setStatusNotice(null), 3000);
+    } catch (e) {
+      console.error('OBJ Export failed', e);
+      setStatusNotice('Erro ao exportar modelo .OBJ.');
+      setTimeout(() => setStatusNotice(null), 3000);
+    } finally {
+      setIsExportingOBJ(false);
+    }
+  };
+
+  const handle3DFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !sceneRef.current) return;
     try {
-      setStatusNotice('Carregando modelo 3D GLB/GLTF...');
-      await loadExternalGLTFModel(file, sceneRef.current);
-      setStatusNotice(`Modelo "${file.name}" importado com sucesso na cena!`);
+      const ext = file.name.split('.').pop()?.toLowerCase();
+      setStatusNotice(`Carregando e otimizando modelo 3D (${ext?.toUpperCase()})...`);
+
+      let res;
+      if (ext === 'obj') {
+        res = await loadExternalOBJModel(file, sceneRef.current);
+      } else {
+        res = await loadExternalGLTFModel(file, sceneRef.current);
+      }
+
+      setStatusNotice(`Modelo "${file.name}" (${res.size.width}m x ${res.size.depth}m x ${res.size.height}m) importado com sucesso!`);
       setTimeout(() => setStatusNotice(null), 4000);
     } catch (err: any) {
-      console.error('Erro ao importar GLTF:', err);
-      setStatusNotice('Erro ao carregar modelo GLB/GLTF.');
+      console.error('Erro ao importar modelo 3D:', err);
+      setStatusNotice('Erro ao carregar modelo 3D.');
       setTimeout(() => setStatusNotice(null), 4000);
     }
   };
@@ -421,12 +460,11 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-zinc-950 flex flex-col">
-      {/* Hidden File Inputs for 3D GLTF Import & Texture Upload */}
       <input
         type="file"
         ref={gltfInputRef}
-        accept=".glb,.gltf"
-        onChange={handleGLTFFileChange}
+        accept=".glb,.gltf,.obj"
+        onChange={handle3DFileChange}
         className="hidden"
       />
       <input
@@ -437,14 +475,12 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
         className="hidden"
       />
 
-      {/* 3D Modal Header */}
       <div className="h-12 bg-zinc-900 border-b border-zinc-800 px-4 flex items-center justify-between text-xs text-zinc-200 z-10 overflow-x-auto">
         <div className="flex items-center gap-2 font-semibold flex-shrink-0">
           <Box className="w-5 h-5 text-emerald-400" />
           <span className="hidden sm:inline">Visualizador 3D & Engine BIM GLB</span>
         </div>
 
-        {/* Status Notification Toast */}
         {statusNotice && (
           <div className="px-3 py-1 bg-cyan-950 border border-cyan-800 text-cyan-300 rounded font-semibold flex items-center gap-1.5 animate-pulse text-[11px]">
             <Check className="w-3.5 h-3.5 text-cyan-400" />
@@ -453,7 +489,6 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
         )}
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Solar Elevation Control Slider (Hora do Sol) */}
           <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Elevação Solar / Hora do Dia (5° a 85°)">
             <Sun className="w-3.5 h-3.5 text-amber-400" />
             <span className="text-[10px] text-zinc-400 font-mono">{sunElevation}°</span>
@@ -468,7 +503,6 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
             />
           </div>
 
-          {/* Solar Azimuth Control Slider (Orientação Solar) */}
           <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Orientação Solar / Azimute (0° a 360°)">
             <Compass className="w-3.5 h-3.5 text-purple-400" />
             <span className="text-[10px] text-zinc-400 font-mono">{sunAzimuth}°</span>
@@ -483,7 +517,6 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
             />
           </div>
 
-          {/* Ground Terrain Material Selector */}
           <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Alternar Material do Terreno / Piso Base">
             <Mountain className="w-3.5 h-3.5 text-emerald-400" />
             <select
@@ -499,17 +532,15 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
             </select>
           </div>
 
-          {/* 1. Import External 3D GLB/GLTF Button */}
           <button
             onClick={() => gltfInputRef.current?.click()}
             className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold text-xs transition-colors shadow-md shadow-indigo-950 cursor-pointer"
-            title="Importar Modelo 3D (.glb / .gltf)"
+            title="Importar Modelo 3D (.glb / .gltf / .obj)"
           >
             <Upload className="w-3.5 h-3.5 text-white" />
-            <span>Importar Modelo 3D (.glb)</span>
+            <span>Importar 3D (.glb / .obj)</span>
           </button>
 
-          {/* 2. Apply Dynamic Texture Selector */}
           <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Aplicar Textura aos Objetos 3D">
             <Palette className="w-3.5 h-3.5 text-cyan-400" />
             <select
@@ -532,7 +563,6 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
             </button>
           </div>
 
-          {/* GLB Export with BIM Metadata */}
           <button
             onClick={handleExportGLB}
             disabled={isExporting}
@@ -544,6 +574,19 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
               <Download className="w-4 h-4" />
             )}
             <span>Exportar GLB</span>
+          </button>
+
+          <button
+            onClick={handleExportOBJ}
+            disabled={isExportingOBJ}
+            className="flex items-center gap-2 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded text-xs transition-colors shadow-lg shadow-amber-900/30"
+          >
+            {isExportingOBJ ? (
+              <RefreshCw className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            <span>Exportar .OBJ</span>
           </button>
 
           <button

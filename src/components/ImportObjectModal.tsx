@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { X, Plus, Upload, Building, Sofa, Bath, Grid, Trees, Zap, Box, Check, FileCode, Layers } from 'lucide-react';
 import { ToolType } from '../lib/types';
 
@@ -56,6 +57,9 @@ export const ImportObjectModal: React.FC<ImportObjectModalProps> = ({
     try {
       const buffer = await file.arrayBuffer();
       const loader = new GLTFLoader();
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+      loader.setDRACOLoader(dracoLoader);
       loader.parse(buffer, '', (gltf) => {
         const scene = gltf.scene;
         const bbox = new THREE.Box3().setFromObject(scene);
@@ -63,7 +67,8 @@ export const ImportObjectModal: React.FC<ImportObjectModalProps> = ({
         bbox.getSize(size);
 
         if (size.x > 0) setWidth(size.x.toFixed(2));
-        if (size.y > 0) setHeight(size.y.toFixed(2));
+        if (size.z > 0) setHeight(size.z.toFixed(2));
+        else if (size.y > 0) setHeight(size.y.toFixed(2));
       });
 
       const reader = new FileReader();
@@ -236,16 +241,16 @@ export const ImportObjectModal: React.FC<ImportObjectModalProps> = ({
             </div>
           </div>
 
-          {/* Upload de Modelo 3D Customizado (.glb/.gltf opcional) */}
+          {/* Upload de Modelo 3D Customizado (.glb/.gltf/.obj opcional) */}
           <div className="flex flex-col gap-1 mt-1">
             <label className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider flex items-center justify-between">
-              <span>Modelo 3D Customizado (.glb / .gltf opcional)</span>
+              <span>Modelo 3D Customizado (.glb / .gltf / .obj opcional)</span>
               {glbFileName && <span className="text-cyan-400 font-mono truncate max-w-[150px]">{glbFileName}</span>}
             </label>
             <input
               type="file"
               ref={glbInputRef}
-              accept=".glb,.gltf"
+              accept=".glb,.gltf,.obj"
               onChange={handleGlbFileUpload}
               className="hidden"
             />
@@ -255,7 +260,7 @@ export const ImportObjectModal: React.FC<ImportObjectModalProps> = ({
               className="w-full py-2 bg-zinc-950 border border-dashed border-zinc-700 hover:border-cyan-500 rounded flex items-center justify-center gap-2 text-zinc-400 hover:text-cyan-300 transition-colors"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>{glbFileName ? `Modelo Carregado: ${glbFileName}` : 'Anexar Modelo 3D (.glb)'}</span>
+              <span>{glbFileName ? `Modelo Carregado: ${glbFileName}` : 'Anexar Modelo 3D (.glb / .obj)'}</span>
             </button>
           </div>
 

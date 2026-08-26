@@ -1271,6 +1271,38 @@ export class CadCanvasEngine {
         }
       });
     }
+    // 11.5 GAME LEVEL DEV ENTITIES (PLAYER_SPAWN, ENEMY_SPAWN, CHECKPOINT, TRIGGER_BOX)
+    else if (['PLAYER_SPAWN', 'ENEMY_SPAWN', 'CHECKPOINT', 'TRIGGER_BOX'].includes(this.state.currentTool)) {
+      const snappedP = this.snapWorldPoint(worldP);
+      const entityType = this.state.currentTool;
+      const labelMap: Record<string, string> = {
+        PLAYER_SPAWN: 'Player Spawn',
+        ENEMY_SPAWN: 'Enemy Spawn',
+        CHECKPOINT: 'Checkpoint',
+        TRIGGER_BOX: 'Trigger Box'
+      };
+      const newItem: ItemObject = {
+        id: `game-${entityType.toLowerCase()}-${Date.now()}`,
+        type: entityType as any,
+        x: snappedP.x,
+        y: snappedP.y,
+        rotation: 0,
+        layerId: 'layer-mobiliario',
+        bimData: {
+          bimType: 'IfcDiscreteAccessory',
+          isGameEntity: true,
+          entityType: entityType,
+          customLabel: labelMap[entityType] || entityType,
+          width: entityType === 'TRIGGER_BOX' ? 3.0 : 1.0,
+          depth: entityType === 'TRIGGER_BOX' ? 3.0 : 1.0,
+          height: entityType === 'TRIGGER_BOX' ? 2.5 : 1.8
+        }
+      };
+      this.items.push(newItem);
+      this.state.selectedItemIndex = this.items.length - 1;
+      this.saveStateToHistory();
+      this.render();
+    }
     // 12. ERASER TOOL
     else if (this.state.currentTool === 'ERASER') {
       const hitHostedIdx = this.hostedObjs.findIndex((h) => {
@@ -1907,6 +1939,66 @@ export class CadCanvasEngine {
         ctx.fillStyle = '#ffffff';
         ctx.font = '9px Inter, sans-serif';
         ctx.fillText(displayLabel, 0, 9);
+      } else if (it.type === 'PLAYER_SPAWN') {
+        ctx.fillStyle = isSelected ? '#4ade80' : '#15803d';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.lineTo(-6, -10);
+        ctx.lineTo(6, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('P', 0, 4);
+      } else if (it.type === 'ENEMY_SPAWN') {
+        ctx.fillStyle = isSelected ? '#f87171' : '#991b1b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('E', 0, 4);
+      } else if (it.type === 'CHECKPOINT') {
+        ctx.fillStyle = isSelected ? '#fbbf24' : '#b45309';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('CP', 0, 4);
+      } else if (it.type === 'TRIGGER_BOX') {
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.2)';
+        ctx.fillRect(-20, -20, 40, 40);
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(-20, -20, 40, 40);
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#22d3ee';
+        ctx.font = 'bold 8px Fira Code, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('TRIGGER', 0, 3);
       } else if (it.type === 'TREE') {
         ctx.beginPath();
         ctx.arc(0, 0, 16, 0, Math.PI * 2);
@@ -1935,6 +2027,15 @@ export class CadCanvasEngine {
 
       ctx.restore();
     });
+  }
+
+  public snapWorldPoint(p: Point2D): Point2D {
+    if (!this.state.snapToGrid) return p;
+    const step = this.state.gridSize || 0.5;
+    return {
+      x: Math.round(p.x / step) * step,
+      y: Math.round(p.y / step) * step
+    };
   }
 
   private notifyStateChange() {
