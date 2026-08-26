@@ -74,6 +74,12 @@ export const App: React.FC = () => {
     return () => subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (currentView !== 'landing' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, [currentView]);
+
   const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
   const [isZoningOpen, setIsZoningOpen] = useState(false);
   const [is3DOpen, setIs3DOpen] = useState(false);

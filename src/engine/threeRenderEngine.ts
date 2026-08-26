@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WallChain, HostedObject, FloorPolygon, ItemObject, WireOrPipe, BimMetadata, Point2D } from '../lib/types';
 
 export const WALL_H = 2.8;
@@ -693,4 +694,255 @@ export function build3DSceneObjects(
   });
 
   return rootGroup;
+}
+
+/**
+ * 1. Importação de Modelos 3D externos (.glb / .gltf)
+ * Loads an external 3D GLTF/GLB model file or URL and integrates it into Three.js scene.
+ */
+export async function loadExternalGLTFModel(
+  fileOrUrl: File | ArrayBuffer | string,
+  targetContainer?: THREE.Scene | THREE.Group,
+  options: { scale?: number; position?: THREE.Vector3 } = {}
+): Promise<THREE.Group> {
+  const loader = new GLTFLoader();
+
+  let arrayBuffer: ArrayBuffer;
+  if (fileOrUrl instanceof File) {
+    arrayBuffer = await fileOrUrl.arrayBuffer();
+  } else if (fileOrUrl instanceof ArrayBuffer) {
+    arrayBuffer = fileOrUrl;
+  } else {
+    // String URL or Data URL
+    return new Promise((resolve, reject) => {
+      loader.load(
+        fileOrUrl,
+        (gltf) => {
+          const modelGroup = gltf.scene;
+          processAndCenterLoadedGLTF(modelGroup, targetContainer, options);
+          resolve(modelGroup);
+        },
+        undefined,
+        (err) => reject(err)
+      );
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    loader.parse(
+      arrayBuffer,
+      '',
+      (gltf) => {
+        const modelGroup = gltf.scene;
+        processAndCenterLoadedGLTF(modelGroup, targetContainer, options);
+        resolve(modelGroup);
+      },
+      (err) => reject(err)
+    );
+  });
+}
+
+function processAndCenterLoadedGLTF(
+  modelGroup: THREE.Group,
+  targetContainer?: THREE.Scene | THREE.Group,
+  options: { scale?: number; position?: THREE.Vector3 } = {}
+) {
+  modelGroup.name = `ImportedGLTF_${Date.now()}`;
+
+  // Enable shadows for all sub-meshes
+  modelGroup.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+
+  // Calculate Bounding Box and center at y = 0
+  const bbox = new THREE.Box3().setFromObject(modelGroup);
+  const size = new THREE.Vector3();
+  bbox.getSize(size);
+  const center = new THREE.Vector3();
+  bbox.getCenter(center);
+
+  // Position base on ground plane
+  modelGroup.position.x -= center.x;
+  modelGroup.position.z -= center.z;
+  modelGroup.position.y -= bbox.min.y;
+
+  if (options.scale) {
+    modelGroup.scale.setScalar(options.scale);
+  }
+
+  if (options.position) {
+    modelGroup.position.add(options.position);
+  }
+
+  if (targetContainer) {
+    targetContainer.add(modelGroup);
+  }
+}
+
+export interface DynamicTextureOptions {
+  repeatX?: number;
+  repeatY?: number;
+  rotation?: number;
+  roughness?: number;
+  metalness?: number;
+}
+
+/**
+ * 2. Aplicação Dinâmica de Texturas
+ * Loads texture images (File or URL) and applies them dynamically to materials/meshes with UV repeating and needsUpdate=true.
+ */
+export async function applyDynamicTexture(
+  target: THREE.Material | THREE.Mesh | THREE.Object3D | THREE.Material[],
+  textureSource: string | File,
+  options: DynamicTextureOptions = {}
+): Promise<THREE.Texture> {
+  const { repeatX = 4, repeatY = 4, rotation = 0, roughness, metalness } = options;
+
+  let url = '';
+  if (textureSource instanceof File) {
+    url = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve(e.target?.result as string);
+      reader.readAsDataURL(textureSource);
+    });
+  } else {
+    url = textureSource;
+  }
+
+  const textureLoader = new THREE.TextureLoader();
+  const texture = await new Promise<THREE.Texture>((resolve, reject) => {
+    textureLoader.load(
+      url,
+      (tex) => resolve(tex),
+      undefined,
+      (err) => reject(err)
+    );
+  });
+
+  // Configure UV repeating & wrapping to avoid stretching
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  if (rotation) {
+    texture.rotation = rotation;
+  }
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  // Apply texture to target material(s) / mesh / group
+  const applyToMaterial = (mat: THREE.Material) => {
+    if ('map' in mat) {
+      (mat as any).map = texture;
+    }
+    if (roughness !== undefined && 'roughness' in mat) {
+      (mat as any).roughness = roughness;
+    }
+    if (metalness !== undefined && 'metalness' in mat) {
+      (mat as any).metalness = metalness;
+    }
+    mat.needsUpdate = true;
+  };
+
+  if (Array.isArray(target)) {
+    target.forEach((m) => applyToMaterial(m));
+  } else if (target instanceof THREE.Material) {
+    applyToMaterial(target);
+  } else if (target instanceof THREE.Mesh) {
+    if (Array.isArray(target.material)) {
+      target.material.forEach((m) => applyToMaterial(m));
+    } else if (target.material) {
+      applyToMaterial(target.material);
+    }
+  } else if (target instanceof THREE.Object3D) {
+    target.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => applyToMaterial(m));
+        } else if (child.material) {
+          applyToMaterial(child.material);
+        }
+      }
+    });
+  }
+
+  return texture;
+}
+
+/**
+ * Generates seamless procedural canvas texture data URLs for quick testing (Wood, Tile, Brick, Marble, Grass).
+ */
+export function generateProceduralTexture(type: 'wood' | 'tile' | 'brick' | 'marble' | 'grass'): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  if (type === 'wood') {
+    ctx.fillStyle = '#8d6e63';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#5d4037';
+    ctx.lineWidth = 4;
+    for (let y = 0; y <= 512; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(60,40,30,0.15)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 30; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, Math.random() * 512);
+      ctx.quadraticCurveTo(256, Math.random() * 512, 512, Math.random() * 512);
+      ctx.stroke();
+    }
+  } else if (type === 'tile') {
+    ctx.fillStyle = '#f5f5f5';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#b0bec5';
+    ctx.lineWidth = 6;
+    for (let x = 0; x <= 512; x += 128) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+    }
+    for (let y = 0; y <= 512; y += 128) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+    }
+  } else if (type === 'brick') {
+    ctx.fillStyle = '#b71c1c';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#d7ccc8';
+    ctx.lineWidth = 4;
+    const rowH = 32;
+    for (let y = 0; y <= 512; y += rowH) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      const offset = (y / rowH) % 2 === 0 ? 0 : 64;
+      for (let x = offset; x <= 512; x += 128) {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rowH); ctx.stroke();
+      }
+    }
+  } else if (type === 'marble') {
+    ctx.fillStyle = '#fafafa';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = 'rgba(120, 144, 156, 0.4)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 15; i++) {
+      ctx.beginPath();
+      ctx.moveTo(Math.random() * 512, 0);
+      ctx.bezierCurveTo(Math.random() * 512, 170, Math.random() * 512, 340, Math.random() * 512, 512);
+      ctx.stroke();
+    }
+  } else if (type === 'grass') {
+    ctx.fillStyle = '#2e7d32';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#43a047';
+    for (let i = 0; i < 2000; i++) {
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    }
+  }
+
+  return canvas.toDataURL('image/png');
 }

@@ -1,9 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { X, Sun, Scissors, Download, RefreshCw, Box } from 'lucide-react';
+import { X, Sun, Download, RefreshCw, Box, Upload, Palette, Check } from 'lucide-react';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
-import { build3DSceneObjects } from '../engine/threeRenderEngine';
+import {
+  build3DSceneObjects,
+  loadExternalGLTFModel,
+  applyDynamicTexture,
+  generateProceduralTexture
+} from '../engine/threeRenderEngine';
 import { exportProjectToGLB } from '../engine/glbExporter';
 
 interface ThreeViewerModalProps {
@@ -25,11 +30,14 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
   const controlsRef = useRef<OrbitControls | null>(null);
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const animFrameIdRef = useRef<number | null>(null);
+  const gltfInputRef = useRef<HTMLInputElement | null>(null);
+  const textureInputRef = useRef<HTMLInputElement | null>(null);
 
   const [lightIntensity, setLightIntensity] = useState<number>(1.0);
-  const [sectionPlaneActive, setSectionPlaneActive] = useState<boolean>(false);
-  const [sectionPlaneHeight, setSectionPlaneHeight] = useState<number>(1.5);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [selectedTexturePreset, setSelectedTexturePreset] = useState<string>('wood');
+  const [textureRepeat, setTextureRepeat] = useState<number>(4);
 
   useEffect(() => {
     if (!isOpen || !containerRef.current || !engine) return;
@@ -150,20 +158,90 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     }
   };
 
+  const handleGLTFFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !sceneRef.current) return;
+    try {
+      setStatusNotice('Carregando modelo 3D GLB/GLTF...');
+      await loadExternalGLTFModel(file, sceneRef.current);
+      setStatusNotice(`Modelo "${file.name}" importado com sucesso na cena!`);
+      setTimeout(() => setStatusNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Erro ao importar GLTF:', err);
+      setStatusNotice('Erro ao carregar modelo GLB/GLTF.');
+      setTimeout(() => setStatusNotice(null), 4000);
+    }
+  };
+
+  const handleApplyPresetTexture = async (preset: 'wood' | 'tile' | 'brick' | 'marble' | 'grass') => {
+    if (!sceneRef.current) return;
+    try {
+      setSelectedTexturePreset(preset);
+      const dataUrl = generateProceduralTexture(preset);
+      await applyDynamicTexture(sceneRef.current, dataUrl, {
+        repeatX: textureRepeat,
+        repeatY: textureRepeat
+      });
+      setStatusNotice(`Textura "${preset.toUpperCase()}" aplicada nos objetos 3D (${textureRepeat}x${textureRepeat})!`);
+      setTimeout(() => setStatusNotice(null), 4000);
+    } catch (err) {
+      console.error('Erro ao aplicar textura:', err);
+    }
+  };
+
+  const handleCustomTextureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !sceneRef.current) return;
+    try {
+      await applyDynamicTexture(sceneRef.current, file, {
+        repeatX: textureRepeat,
+        repeatY: textureRepeat
+      });
+      setStatusNotice(`Textura customizada "${file.name}" aplicada em 3D!`);
+      setTimeout(() => setStatusNotice(null), 4000);
+    } catch (err) {
+      console.error('Erro ao carregar textura customizada:', err);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-zinc-950 flex flex-col">
+      {/* Hidden File Inputs for 3D GLTF Import & Texture Upload */}
+      <input
+        type="file"
+        ref={gltfInputRef}
+        accept=".glb,.gltf"
+        onChange={handleGLTFFileChange}
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={textureInputRef}
+        accept="image/*"
+        onChange={handleCustomTextureUpload}
+        className="hidden"
+      />
+
       {/* 3D Modal Header */}
-      <div className="h-12 bg-zinc-900 border-b border-zinc-800 px-4 flex items-center justify-between text-xs text-zinc-200 z-10">
-        <div className="flex items-center gap-2 font-semibold">
+      <div className="h-12 bg-zinc-900 border-b border-zinc-800 px-4 flex items-center justify-between text-xs text-zinc-200 z-10 overflow-x-auto">
+        <div className="flex items-center gap-2 font-semibold flex-shrink-0">
           <Box className="w-5 h-5 text-emerald-400" />
-          <span>Visualizador 3D & Engine BIM GLB</span>
+          <span className="hidden sm:inline">Visualizador 3D & Engine BIM GLB</span>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Status Notification Toast */}
+        {statusNotice && (
+          <div className="px-3 py-1 bg-cyan-950 border border-cyan-800 text-cyan-300 rounded font-semibold flex items-center gap-1.5 animate-pulse text-[11px]">
+            <Check className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{statusNotice}</span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 flex-shrink-0">
           {/* Light Control Slider */}
-          <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 px-3 py-1 rounded">
+          <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2.5 py-1 rounded" title="Ajustar Luz da Cena">
             <Sun className="w-3.5 h-3.5 text-amber-400" />
             <input
               type="range"
@@ -172,22 +250,55 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
               step="0.1"
               value={lightIntensity}
               onChange={(e) => handleLightChange(parseFloat(e.target.value))}
-              className="w-20 accent-amber-400"
+              className="w-16 accent-amber-400 cursor-pointer"
             />
+          </div>
+
+          {/* 1. Import External 3D GLB/GLTF Button */}
+          <button
+            onClick={() => gltfInputRef.current?.click()}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-950 hover:bg-indigo-900 border border-indigo-700 text-indigo-200 rounded font-semibold text-xs transition-colors shadow-sm"
+            title="Importar Modelo 3D (.glb / .gltf)"
+          >
+            <Upload className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Importar 3D (.glb)</span>
+          </button>
+
+          {/* 2. Apply Dynamic Texture Selector */}
+          <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Aplicar Textura aos Objetos 3D">
+            <Palette className="w-3.5 h-3.5 text-cyan-400" />
+            <select
+              value={selectedTexturePreset}
+              onChange={(e) => handleApplyPresetTexture(e.target.value as any)}
+              className="bg-transparent text-zinc-200 text-xs focus:outline-none cursor-pointer font-medium"
+            >
+              <option value="wood" className="bg-zinc-900">Textura: Madeira</option>
+              <option value="tile" className="bg-zinc-900">Textura: Cerâmica</option>
+              <option value="brick" className="bg-zinc-900">Textura: Tijolo</option>
+              <option value="marble" className="bg-zinc-900">Textura: Mármore</option>
+              <option value="grass" className="bg-zinc-900">Textura: Grama</option>
+            </select>
+            <button
+              onClick={() => textureInputRef.current?.click()}
+              title="Upload de Textura em Foto/Imagem"
+              className="ml-1 p-0.5 hover:bg-zinc-800 rounded text-cyan-300 transition-colors"
+            >
+              <Upload className="w-3 h-3" />
+            </button>
           </div>
 
           {/* GLB Export with BIM Metadata */}
           <button
             onClick={handleExportGLB}
             disabled={isExporting}
-            className="flex items-center gap-2 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded text-xs transition-colors shadow-lg shadow-emerald-900/30"
+            className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded text-xs transition-colors shadow-lg shadow-emerald-900/30"
           >
             {isExporting ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
             ) : (
               <Download className="w-4 h-4" />
             )}
-            <span>Exportar GLB (Com BIM Extras)</span>
+            <span>Exportar GLB</span>
           </button>
 
           <button

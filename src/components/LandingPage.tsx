@@ -233,11 +233,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         <div className="flex items-center gap-6 text-xs text-zinc-300 font-medium">
-          <a href="#para-quem" className="hover:text-cyan-400 transition-colors hidden md:inline">Para Quem É</a>
-          <a href="#como-funciona" className="hover:text-cyan-400 transition-colors hidden md:inline">Como Funciona</a>
-          <a href="#beneficios" className="hover:text-cyan-400 transition-colors hidden md:inline">Benefícios</a>
-          <a href="#comparativo" className="hover:text-cyan-400 transition-colors hidden md:inline">Diferenciais</a>
-          <a href="#pricing" className="hover:text-cyan-400 transition-colors">Preços</a>
+          <button
+            onClick={() => document.getElementById('para-quem')?.scrollIntoView({ behavior: 'smooth' })}
+            className="hover:text-cyan-400 transition-colors hidden md:inline"
+          >
+            Para Quem É
+          </button>
+          <button
+            onClick={() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })}
+            className="hover:text-cyan-400 transition-colors hidden md:inline"
+          >
+            Como Funciona
+          </button>
+          <button
+            onClick={() => document.getElementById('beneficios')?.scrollIntoView({ behavior: 'smooth' })}
+            className="hover:text-cyan-400 transition-colors hidden md:inline"
+          >
+            Benefícios
+          </button>
+          <button
+            onClick={() => document.getElementById('comparativo')?.scrollIntoView({ behavior: 'smooth' })}
+            className="hover:text-cyan-400 transition-colors hidden md:inline"
+          >
+            Diferenciais
+          </button>
+          <button
+            onClick={() => document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' })}
+            className="hover:text-cyan-400 transition-colors"
+          >
+            Preços
+          </button>
           <button
             onClick={onOpenLogin}
             className="px-3.5 py-1.5 hover:bg-zinc-800 border border-zinc-700/80 rounded transition-colors"
