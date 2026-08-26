@@ -36,7 +36,8 @@ export type ToolType =
   | 'FLOOR_WOOD'
   | 'FLOOR_TILE'
   | 'TREE'
-  | 'FLOWER';
+  | 'FLOWER'
+  | (string & {});
 
 export type RoomZone = 'social' | 'private' | 'service';
 export type FloorType = 'WOOD' | 'TILE' | 'CONCRETE' | 'MARBLE' | 'GRASS';

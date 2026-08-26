@@ -24,7 +24,8 @@ import {
   Layers,
   FileText,
   Activity,
-  ShieldAlert
+  ShieldAlert,
+  Upload
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
@@ -63,6 +64,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [isAlignSubmenuOpen, setIsAlignSubmenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const gltfInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleMenu = (menu: string) => {
     if (activeMenu === menu) {
@@ -206,6 +208,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 className="w-full text-left px-3 py-1.5 hover:bg-emerald-600/30 text-emerald-300 flex items-center gap-2 font-medium"
               >
                 <Box className="w-3.5 h-3.5 text-emerald-400" /> Exportar 3D (GLB)
+              </button>
+              <button
+                onClick={() => { onOpen3D(); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-indigo-600/30 text-indigo-300 flex items-center gap-2 font-medium"
+              >
+                <Upload className="w-3.5 h-3.5 text-indigo-400" /> Importar Modelo 3D (.glb)
               </button>
               <button
                 onClick={() => { window.print(); setActiveMenu(null); }}

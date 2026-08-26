@@ -105,16 +105,6 @@ export const Topbar: React.FC<TopbarProps> = ({
           </button>
         )}
 
-        {handleDashboard && (
-          <button
-            onClick={handleDashboard}
-            className="flex items-center gap-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700/80 hover:bg-zinc-800 px-2.5 py-1 rounded transition-colors font-medium"
-          >
-            <LayoutDashboard className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Meus Projetos</span>
-          </button>
-        )}
-
         <button
           onClick={onOpenZoning}
           className="flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/30 px-2.5 py-1 rounded transition-colors font-medium"
@@ -141,10 +131,14 @@ export const Topbar: React.FC<TopbarProps> = ({
 
         <div className="h-4 w-px bg-zinc-800" />
 
-        <div className="flex items-center gap-1.5 text-zinc-400 bg-zinc-900 border border-zinc-800 px-2 py-1 rounded">
-          <User className="w-3.5 h-3.5 text-zinc-400" />
-          <span>Eng. Pro</span>
-        </div>
+        <button
+          onClick={handleDashboard}
+          title="Voltar ao Painel do Projetista / Dashboard"
+          className="flex items-center gap-1.5 text-zinc-300 hover:text-cyan-300 bg-zinc-900 border border-zinc-800 hover:border-cyan-500/50 px-2 py-1 rounded transition-all cursor-pointer font-medium"
+        >
+          <User className="w-3.5 h-3.5 text-cyan-400" />
+          <span>Início</span>
+        </button>
 
         {onLogout && (
           <button

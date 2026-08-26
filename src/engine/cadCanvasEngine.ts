@@ -50,7 +50,7 @@ export interface CanvasState {
   clipboardItem?: ItemObject;
   history: Array<{
     chains: WallChain[];
-    chainProperties: Record<number, { height: number; thickness: number }>;
+    chainProperties: Record<number, { height: number; thickness: number; texture?: string }>;
     hostedObjs: HostedObject[];
     floors: FloorPolygon[];
     items: ItemObject[];
@@ -67,7 +67,7 @@ export class CadCanvasEngine {
   private ctx: CanvasRenderingContext2D;
 
   public chains: WallChain[] = [];
-  public chainProperties: Record<number, { height: number; thickness: number }> = {};
+  public chainProperties: Record<number, { height: number; thickness: number; texture?: string }> = {};
   public hostedObjs: HostedObject[] = [];
   public floors: FloorPolygon[] = [];
   public items: ItemObject[] = [];
@@ -113,6 +113,8 @@ export class CadCanvasEngine {
   private isPanning = false;
   private isDraggingItem = false;
   private isDraggingText = false;
+  private isDraggingFloor = false;
+  private isDraggingHosted = false;
   private isSelectingBox = false;
   private selectionBoxStart: Point2D | null = null;
   private selectionBoxEnd: Point2D | null = null;
@@ -313,11 +315,10 @@ export class CadCanvasEngine {
         }
       } else if (this.state.selectedHostedIndex !== -1) {
         const h = this.hostedObjs[this.state.selectedHostedIndex];
-        const parentChain = h ? this.chains[h.chainIdx] : null;
-        const isParentLocked = parentChain && this.isLayerLocked((parentChain as any).layerId || 'layer-alvenaria');
-        if (h && !this.isLayerLocked(h.bimData?.layerId || 'layer-alvenaria') && !isParentLocked) {
+        if (h) {
           this.hostedObjs.splice(this.state.selectedHostedIndex, 1);
           this.state.selectedHostedIndex = -1;
+          deletedCount++;
         }
       } else if (this.state.selectedChainIndex !== -1) {
         const ch = this.chains[this.state.selectedChainIndex];
@@ -713,20 +714,19 @@ export class CadCanvasEngine {
       // Hosted Objects (Doors, Windows, Arches, Outlets) Hit Test & Selection
       const hitHostedIdx = this.hostedObjs.findIndex((h) => {
         if (this.isLayerLocked(h.bimData?.layerId || 'layer-alvenaria')) return false;
-        const ch = this.chains[h.chainIdx];
-        if (ch && ch[h.segmentIdx] && ch[h.segmentIdx + 1]) {
-          if (this.isLayerLocked((ch as any).layerId || 'layer-alvenaria')) return false;
-          const p1 = ch[h.segmentIdx];
-          const p2 = ch[h.segmentIdx + 1];
-          let hx = p1.x + (p2.x - p1.x) * h.t;
-          let hy = p1.y + (p2.y - p1.y) * h.t;
-          if ((p2 as any).arcControl) {
-            const ctrl = (p2 as any).arcControl;
-            const t = h.t;
-            hx = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * ctrl.x + t * t * p2.x;
-            hy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * ctrl.y + t * t * p2.y;
+        let hx = h.x;
+        let hy = h.y;
+        if (hx === undefined || hy === undefined) {
+          const ch = this.chains[h.chainIdx];
+          if (ch && ch[h.segmentIdx] && ch[h.segmentIdx + 1]) {
+            const p1 = ch[h.segmentIdx];
+            const p2 = ch[h.segmentIdx + 1];
+            hx = p1.x + (p2.x - p1.x) * h.t;
+            hy = p1.y + (p2.y - p1.y) * h.t;
           }
-          return Math.hypot(hx - worldP.x, hy - worldP.y) < 0.8;
+        }
+        if (hx !== undefined && hy !== undefined) {
+          return Math.hypot(hx - worldP.x, hy - worldP.y) < 1.2;
         }
         return false;
       });
@@ -737,6 +737,7 @@ export class CadCanvasEngine {
         this.state.selectedChainIndex = -1;
         this.state.selectedFloorIndex = -1;
         this.state.selectedTextIndex = -1;
+        this.isDraggingHosted = true;
         this.notifyStateChange();
         this.render();
         return;
@@ -778,6 +779,33 @@ export class CadCanvasEngine {
         this.dragOffset = {
           x: worldP.x - this.items[hitItemIdx].x,
           y: worldP.y - this.items[hitItemIdx].y
+        };
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      // Floors hit & Dragging!
+      const hitFloorIdx = this.floors.findIndex(
+        (fl) =>
+          !this.isLayerLocked(fl.layerId || 'layer-alvenaria') &&
+          worldP.x >= Math.min(fl.x1, fl.x2) &&
+          worldP.x <= Math.max(fl.x1, fl.x2) &&
+          worldP.y >= Math.min(fl.y1, fl.y2) &&
+          worldP.y <= Math.max(fl.y1, fl.y2)
+      );
+
+      if (hitFloorIdx !== -1) {
+        this.state.selectedFloorIndex = hitFloorIdx;
+        this.state.selectedItemIndex = -1;
+        this.state.selectedChainIndex = -1;
+        this.state.selectedTextIndex = -1;
+        this.state.selectedHostedIndex = -1;
+        this.isDraggingFloor = true;
+        const fl = this.floors[hitFloorIdx];
+        this.dragOffset = {
+          x: worldP.x - (fl.x1 + fl.x2) / 2,
+          y: worldP.y - (fl.y1 + fl.y2) / 2
         };
         this.notifyStateChange();
         this.render();
@@ -1064,7 +1092,7 @@ export class CadCanvasEngine {
       if (this.activeWireOrPipePoints.length >= 2) {
         this.wiresPipes.push({
           id: `mep-${Date.now()}`,
-          kind: this.state.currentTool,
+          kind: this.state.currentTool as 'WIRE' | 'PIPE',
           points: [...this.activeWireOrPipePoints],
           layerId: this.state.currentTool === 'WIRE' ? 'layer-eletrica' : 'layer-hidraulica',
           bimData: {
@@ -1124,6 +1152,92 @@ export class CadCanvasEngine {
       this.state.selectedItemIndex = this.items.length - 1;
       this.saveStateToHistory();
     }
+    // 12. CUSTOM IMPORTED OBJECTS (CUSTOM_...)
+    else if (this.state.currentTool.startsWith('CUSTOM_')) {
+      try {
+        const savedJson = localStorage.getItem('webcad_custom_imported_items');
+        const customItems = savedJson ? JSON.parse(savedJson) : [];
+        const customObj = customItems.find((c: any) => c.id === this.state.currentTool);
+        if (customObj) {
+          const baseTool = customObj.baseTool || 'SOFA';
+          if (['DOOR', 'WINDOW', 'WINDOW_DOUBLE', 'WINDOW_LARGE', 'ARCH', 'OUTLET'].includes(baseTool)) {
+            // Place as Hosted Object on nearest wall
+            let minWallDist = Infinity;
+            let nearestChainIdx = 0;
+            let nearestSegIdx = 0;
+            let nearestT = 0.5;
+            let projX = worldP.x;
+            let projY = worldP.y;
+
+            for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+              const chain = this.chains[cIdx];
+              for (let i = 0; i < chain.length - 1; i++) {
+                const p1 = chain[i];
+                const p2 = chain[i + 1];
+                const dx = p2.x - p1.x;
+                const dy = p2.y - p1.y;
+                const len2 = dx * dx + dy * dy;
+                if (len2 === 0) continue;
+                let t = ((worldP.x - p1.x) * dx + (worldP.y - p1.y) * dy) / len2;
+                t = Math.max(0.1, Math.min(0.9, t));
+                const px = p1.x + t * dx;
+                const py = p1.y + t * dy;
+                const dist = Math.hypot(worldP.x - px, worldP.y - py);
+                if (dist < minWallDist) {
+                  minWallDist = dist;
+                  nearestChainIdx = cIdx;
+                  nearestSegIdx = i;
+                  nearestT = t;
+                  projX = px;
+                  projY = py;
+                }
+              }
+            }
+
+            const newHost: HostedObject = {
+              id: `hosted-${Date.now()}`,
+              type: baseTool as any,
+              chainIdx: nearestChainIdx,
+              segmentIdx: nearestSegIdx,
+              t: nearestT,
+              width: customObj.dimensions?.width || 1.2,
+              height: customObj.dimensions?.height || 2.1,
+              x: projX,
+              y: projY,
+              bimData: {
+                customLabel: customObj.label,
+                glbModelUrl: customObj.glbModelUrl,
+                material: customObj.label
+              }
+            };
+
+            this.hostedObjs.push(newHost);
+            this.state.selectedHostedIndex = this.hostedObjs.length - 1;
+          } else {
+            // Place as ItemObject (Furniture, Plant, MEP)
+            const newItem: ItemObject = {
+              id: `item-${Date.now()}`,
+              type: baseTool === 'TREE' || baseTool === 'FLOWER' ? baseTool : 'SOFA',
+              x: worldP.x,
+              y: worldP.y,
+              rotation: 0,
+              layerId: customObj.category === 'vegetacao' ? 'layer-vegetacao' : 'layer-mobiliario',
+              bimData: {
+                customLabel: customObj.label,
+                glbModelUrl: customObj.glbModelUrl,
+                itemType: customObj.id,
+                cost: 300
+              }
+            };
+            this.items.push(newItem);
+            this.state.selectedItemIndex = this.items.length - 1;
+          }
+          this.saveStateToHistory();
+        }
+      } catch (err) {
+        console.error('Error placing custom object:', err);
+      }
+    }
     // 12. ERASER TOOL
     else if (this.state.currentTool === 'ERASER') {
       const hitHostedIdx = this.hostedObjs.findIndex((h) => {
@@ -1182,6 +1296,20 @@ export class CadCanvasEngine {
             delete this.chainProperties[hitChainIdx];
             this.state.selectedChainIndex = -1;
             this.saveStateToHistory();
+          } else {
+            const hitFloorIdx = this.floors.findIndex(
+              (fl) =>
+                !this.isLayerLocked(fl.layerId || 'layer-alvenaria') &&
+                worldP.x >= Math.min(fl.x1, fl.x2) &&
+                worldP.x <= Math.max(fl.x1, fl.x2) &&
+                worldP.y >= Math.min(fl.y1, fl.y2) &&
+                worldP.y <= Math.max(fl.y1, fl.y2)
+            );
+            if (hitFloorIdx !== -1) {
+              this.floors.splice(hitFloorIdx, 1);
+              this.state.selectedFloorIndex = -1;
+              this.saveStateToHistory();
+            }
           }
         }
       }
@@ -1221,12 +1349,57 @@ export class CadCanvasEngine {
       const item = this.items[this.state.selectedItemIndex];
       item.x = this.mouseWorldPos.x - this.dragOffset.x;
       item.y = this.mouseWorldPos.y - this.dragOffset.y;
+    } else if (this.isDraggingFloor && this.state.selectedFloorIndex !== -1 && this.floors[this.state.selectedFloorIndex]) {
+      const fl = this.floors[this.state.selectedFloorIndex];
+      const w = Math.abs(fl.x2 - fl.x1);
+      const h = Math.abs(fl.y2 - fl.y1);
+      const newCX = this.mouseWorldPos.x - this.dragOffset.x;
+      const newCY = this.mouseWorldPos.y - this.dragOffset.y;
+      fl.x1 = newCX - w / 2;
+      fl.x2 = newCX + w / 2;
+      fl.y1 = newCY - h / 2;
+      fl.y2 = newCY + h / 2;
+    } else if (this.isDraggingHosted && this.state.selectedHostedIndex !== -1 && this.hostedObjs[this.state.selectedHostedIndex]) {
+      const host = this.hostedObjs[this.state.selectedHostedIndex];
+      let minDist = Infinity;
+      for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+        const chain = this.chains[cIdx];
+        for (let i = 0; i < chain.length - 1; i++) {
+          const p1 = chain[i];
+          const p2 = chain[i + 1];
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const len2 = dx * dx + dy * dy;
+          if (len2 === 0) continue;
+          let t = ((this.mouseWorldPos.x - p1.x) * dx + (this.mouseWorldPos.y - p1.y) * dy) / len2;
+          t = Math.max(0.05, Math.min(0.95, t));
+          const px = p1.x + t * dx;
+          const py = p1.y + t * dy;
+          const d = Math.hypot(this.mouseWorldPos.x - px, this.mouseWorldPos.y - py);
+          if (d < minDist) {
+            minDist = d;
+            host.chainIdx = cIdx;
+            host.segmentIdx = i;
+            host.t = t;
+            host.x = px;
+            host.y = py;
+          }
+        }
+      }
     }
 
     this.render();
   }
 
   public handleMouseUp() {
+    if (this.isDraggingFloor || this.isDraggingHosted || this.isDraggingItem || this.isDraggingText) {
+      this.saveStateToHistory();
+    }
+    this.isDraggingFloor = false;
+    this.isDraggingHosted = false;
+    this.isDraggingItem = false;
+    this.isDraggingText = false;
+
     if (this.isSelectingBox && this.selectionBoxStart && this.selectionBoxEnd) {
       this.isSelectingBox = false;
 
@@ -1685,7 +1858,23 @@ export class CadCanvasEngine {
       }
 
       // Draw Blueprint Symbols
-      if (it.type === 'TREE') {
+      if (it.bimData?.customLabel || it.bimData?.glbModelUrl) {
+        ctx.fillStyle = isSelected ? 'rgba(6, 182, 212, 0.4)' : 'rgba(99, 102, 241, 0.35)';
+        ctx.fillRect(-22, -15, 44, 30);
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#6366f1';
+        ctx.lineWidth = isSelected ? 2 : 1.5;
+        ctx.strokeRect(-22, -15, 44, 30);
+
+        ctx.fillStyle = '#818cf8';
+        ctx.font = 'bold 9px Fira Code, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('[3D]', 0, -3);
+
+        const displayLabel = (it.bimData?.customLabel || 'Objeto 3D').substring(0, 10);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '9px Inter, sans-serif';
+        ctx.fillText(displayLabel, 0, 9);
+      } else if (it.type === 'TREE') {
         ctx.beginPath();
         ctx.arc(0, 0, 16, 0, Math.PI * 2);
         ctx.fillStyle = isSelected ? '#34d399' : '#166534';

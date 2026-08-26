@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { ItemObject, FloorPolygon, BimMetadata, Layer } from '../lib/types';
-import { Sliders, Layers, Tag, DollarSign, Box, Type } from 'lucide-react';
+import { Sliders, Layers, Tag, DollarSign, Box, Type, Palette, Upload } from 'lucide-react';
 
 interface SelectedWallInfo {
   index: number;
   length: number;
   height: number;
   thickness: number;
+  texture?: string;
   layerId?: string;
 }
 
@@ -54,7 +55,25 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     selectedWall?.layerId ||
     selectedText?.layerId ||
     'layer-alvenaria';
-  const targetBim = selectedItem?.bimData || selectedFloor?.bimData || {};
+  const targetBim = selectedItem?.bimData || selectedFloor?.bimData || (selectedWall ? { texture: selectedWall.texture } : {});
+
+  const handleCustomTextureFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        if (evt.target?.result) {
+          onUpdateBim?.({
+            ...targetBim,
+            texture: evt.target.result as string,
+            textureRepeatX: targetBim.textureRepeatX || 4,
+            textureRepeatY: targetBim.textureRepeatY || 4
+          });
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   return (
     <div className="w-64 bg-zinc-900/90 border-r border-zinc-800 p-4 text-xs text-zinc-300 flex flex-col justify-between gap-4 select-none overflow-y-auto">
@@ -89,6 +108,82 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {/* Per-Object 3D Texture Selector */}
+            {(selectedItem || selectedFloor || selectedWall) && (
+              <div className="flex flex-col gap-2 bg-zinc-950 p-2.5 rounded border border-zinc-800">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] text-zinc-400 flex items-center gap-1 font-semibold uppercase tracking-wider">
+                    <Palette className="w-3.5 h-3.5 text-cyan-400" /> Textura 3D do Objeto
+                  </label>
+                  <label
+                    htmlFor="custom-texture-file-input"
+                    className="cursor-pointer text-[10px] text-cyan-400 hover:underline flex items-center gap-1 font-medium"
+                    title="Carregar Foto/Imagem de Textura"
+                  >
+                    <Upload className="w-3 h-3" /> Foto...
+                  </label>
+                  <input
+                    type="file"
+                    id="custom-texture-file-input"
+                    accept="image/*"
+                    onChange={handleCustomTextureFile}
+                    className="hidden"
+                  />
+                </div>
+
+                <select
+                  value={targetBim.texture || 'default'}
+                  onChange={(e) => onUpdateBim?.({ ...targetBim, texture: e.target.value })}
+                  className="bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-cyan-300 font-medium text-xs focus:outline-none focus:border-cyan-500 cursor-pointer"
+                >
+                  <option value="default">Textura: Padrão (Sem Textura)</option>
+                  <option value="wood">Piso / Móvel Madeira</option>
+                  <option value="tile">Piso Cerâmico / Azulejo</option>
+                  <option value="brick">Tijolo / Alvenaria</option>
+                  <option value="marble">Mármore Nobre</option>
+                  <option value="grass">Grama / Paisagismo</option>
+                  {targetBim.texture && targetBim.texture.startsWith('data:') && (
+                    <option value={targetBim.texture}>Imagem Customizada (Foto)</option>
+                  )}
+                </select>
+
+                <div className="grid grid-cols-2 gap-2 mt-1">
+                  <div>
+                    <label className="text-[9px] text-zinc-400 font-medium">Repetição X</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      value={targetBim.textureRepeatX || 4}
+                      onChange={(e) =>
+                        onUpdateBim?.({
+                          ...targetBim,
+                          textureRepeatX: parseInt(e.target.value) || 4
+                        })
+                      }
+                      className="bg-zinc-900 border border-zinc-700 rounded px-2 py-0.5 text-zinc-200 font-mono text-[11px] w-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-zinc-400 font-medium">Repetição Y</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      value={targetBim.textureRepeatY || 4}
+                      onChange={(e) =>
+                        onUpdateBim?.({
+                          ...targetBim,
+                          textureRepeatY: parseInt(e.target.value) || 4
+                        })
+                      }
+                      className="bg-zinc-900 border border-zinc-700 rounded px-2 py-0.5 text-zinc-200 font-mono text-[11px] w-full"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 

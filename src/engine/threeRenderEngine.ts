@@ -455,6 +455,19 @@ export function build3DSceneObjects(
     floorMesh.position.set(centerX, -0.05, -centerY);
     floorMesh.receiveShadow = true;
 
+    // Apply per-object custom texture if set on floor bimData
+    if (f.bimData?.texture && f.bimData.texture !== 'default') {
+      const texSrc = f.bimData.texture.startsWith('data:')
+        ? f.bimData.texture
+        : generateProceduralTexture(f.bimData.texture as any);
+      if (texSrc) {
+        applyDynamicTexture(floorMesh, texSrc, {
+          repeatX: f.bimData.textureRepeatX || 4,
+          repeatY: f.bimData.textureRepeatY || 4
+        });
+      }
+    }
+
     const floorBim: BimMetadata = {
       bimType: 'IfcSlab',
       roomName: f.label || `Room ${idx + 1}`,
@@ -467,6 +480,45 @@ export function build3DSceneObjects(
     floorMesh.userData = floorBim;
     rootGroup.add(floorMesh);
   });
+
+  // Helper function to calculate 1:1 real-world UV coordinates on 3D wall geometry faces
+  const computeWallUVs = (geometry: THREE.BufferGeometry) => {
+    geometry.computeBoundingBox();
+    const posAttr = geometry.attributes.position;
+    const normAttr = geometry.attributes.normal;
+    if (!posAttr) return;
+    const count = posAttr.count;
+    const uvs = new Float32Array(count * 2);
+
+    for (let i = 0; i < count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+
+      let nx = 0, ny = 0, nz = 0;
+      if (normAttr) {
+        nx = normAttr.getX(i);
+        ny = normAttr.getY(i);
+        nz = normAttr.getZ(i);
+      }
+
+      if (Math.abs(ny) > 0.5) {
+        // Top or bottom horizontal face
+        uvs[i * 2] = x * 0.5;
+        uvs[i * 2 + 1] = z * 0.5;
+      } else if (Math.abs(nx) > Math.abs(nz)) {
+        // Vertical face oriented along Z axis
+        uvs[i * 2] = z * 0.5;
+        uvs[i * 2 + 1] = y * 0.5;
+      } else {
+        // Vertical face oriented along X axis
+        uvs[i * 2] = x * 0.5;
+        uvs[i * 2 + 1] = y * 0.5;
+      }
+    }
+
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  };
 
   // Helper function to extrude smooth continuous 3D wall ribbons (curved or straight)
   const createWallRibbonMesh = (
@@ -547,6 +599,8 @@ export function build3DSceneObjects(
     if (yBottom !== 0) {
       geo.translate(0, yBottom, 0);
     }
+    geo.computeVertexNormals();
+    computeWallUVs(geo);
 
     const mesh = new THREE.Mesh(geo, material);
     mesh.castShadow = true;
@@ -560,6 +614,18 @@ export function build3DSceneObjects(
     const props = chainProperties[cIdx] || { height: WALL_H, thickness: 0.2 };
     const height = props.height || WALL_H;
     const thick = props.thickness || 0.2;
+
+    const wallTexture = (props as any).texture;
+    let wallMat: THREE.Material = mats.whiteWall;
+    if (wallTexture && wallTexture !== 'default') {
+      wallMat = mats.whiteWall.clone();
+      const texSrc = wallTexture.startsWith('data:')
+        ? wallTexture
+        : generateProceduralTexture(wallTexture as any);
+      if (texSrc) {
+        applyDynamicTexture(wallMat, texSrc, { repeatX: 4, repeatY: 4 });
+      }
+    }
 
     for (let i = 0; i < chain.length - 1; i++) {
       const p1 = chain[i];
@@ -576,7 +642,7 @@ export function build3DSceneObjects(
 
       if (segHosts.length === 0) {
         // Full wall segment with no openings
-        const wallMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, 0, 1, 0, height, mats.whiteWall);
+        const wallMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, 0, 1, 0, height, wallMat);
         if (wallMesh) rootGroup.add(wallMesh);
       } else {
         // Wall segment with hosted openings (doors, windows)
@@ -589,18 +655,18 @@ export function build3DSceneObjects(
 
           // Solid wall section before opening
           if (tStart > currT) {
-            const solidMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, tStart, 0, height, mats.whiteWall);
+            const solidMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, tStart, 0, height, wallMat);
             if (solidMesh) rootGroup.add(solidMesh);
           }
 
           // Wall section at opening (header wall above, sill wall below for window)
           const headH = host.type === 'DOOR' ? 2.1 : host.type === 'WINDOW' ? 2.1 : 0;
           if (headH < height) {
-            const headMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, headH, height, mats.whiteWall);
+            const headMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, headH, height, wallMat);
             if (headMesh) rootGroup.add(headMesh);
           }
           if (host.type === 'WINDOW') {
-            const sillMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, 0, 1.0, mats.whiteWall);
+            const sillMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, 0, 1.0, wallMat);
             if (sillMesh) rootGroup.add(sillMesh);
           }
 
@@ -609,16 +675,17 @@ export function build3DSceneObjects(
 
         // Solid wall section after last opening
         if (currT < 1) {
-          const endMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, 1, 0, height, mats.whiteWall);
+          const endMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, 1, 0, height, wallMat);
           if (endMesh) rootGroup.add(endMesh);
         }
       }
     }
 
-    // Corner pillar joins quina-com-quina
+    // Corner pillar joins quina-com-quina (Sharp 90° square architectural corners)
     chain.forEach((pt) => {
-      const pillarGeo = new THREE.CylinderGeometry(thick / 2, thick / 2, height, 16);
-      const pillarMesh = new THREE.Mesh(pillarGeo, mats.whiteWall);
+      const pillarGeo = new THREE.BoxGeometry(thick, height, thick);
+      computeWallUVs(pillarGeo);
+      const pillarMesh = new THREE.Mesh(pillarGeo, wallMat);
       pillarMesh.position.set(pt.x, height / 2, -pt.y);
       pillarMesh.castShadow = true;
       pillarMesh.receiveShadow = true;
@@ -650,13 +717,33 @@ export function build3DSceneObjects(
 
   // 4. Build Furniture, Doors, Windows & Vegetation Items
   items.forEach((it) => {
-    if (it.type === 'TREE' || it.type === 'FLOWER') {
-      const vegMesh = buildVegetationMesh(it, mats);
-      rootGroup.add(vegMesh);
+    let itemGroup: THREE.Group;
+    if (it.bimData?.glbModelUrl) {
+      itemGroup = new THREE.Group();
+      itemGroup.position.set(it.x, 0, -it.y);
+      itemGroup.rotation.y = -((it.rotation || 0) * Math.PI) / 180;
+      loadExternalGLTFModel(it.bimData.glbModelUrl, itemGroup).catch((err) =>
+        console.warn('Erro ao carregar modelo GLB customizado:', err)
+      );
+    } else if (it.type === 'TREE' || it.type === 'FLOWER') {
+      itemGroup = buildVegetationMesh(it, mats);
     } else {
-      const furnMesh = buildFurnitureMesh(it, mats);
-      rootGroup.add(furnMesh);
+      itemGroup = buildFurnitureMesh(it, mats);
     }
+
+    if (it.bimData?.texture && it.bimData.texture !== 'default' && !it.bimData?.glbModelUrl) {
+      const texSrc = it.bimData.texture.startsWith('data:')
+        ? it.bimData.texture
+        : generateProceduralTexture(it.bimData.texture as any);
+      if (texSrc) {
+        applyDynamicTexture(itemGroup, texSrc, {
+          repeatX: it.bimData.textureRepeatX || 4,
+          repeatY: it.bimData.textureRepeatY || 4
+        });
+      }
+    }
+
+    rootGroup.add(itemGroup);
   });
 
   // 5. Build Hosted Objects (Doors, Windows, Arches, Outlets) on Walls
@@ -680,16 +767,26 @@ export function build3DSceneObjects(
       wallAngle = Math.atan2(-dy, dx);
     }
 
-    const hostItem: ItemObject = {
-      id: host.id,
-      type: host.type as ItemObject['type'],
-      x: hx,
-      y: hy,
-      rotation: wallAngle * (180 / Math.PI),
-      bimData: host.bimData
-    };
+    let hostMesh: THREE.Group;
+    if (host.bimData?.glbModelUrl) {
+      hostMesh = new THREE.Group();
+      hostMesh.position.set(hx, 0, -hy);
+      hostMesh.rotation.y = wallAngle;
+      loadExternalGLTFModel(host.bimData.glbModelUrl, hostMesh).catch((err) =>
+        console.warn('Erro ao carregar esquadria GLB customizada:', err)
+      );
+    } else {
+      const hostItem: ItemObject = {
+        id: host.id,
+        type: host.type as ItemObject['type'],
+        x: hx,
+        y: hy,
+        rotation: wallAngle * (180 / Math.PI),
+        bimData: host.bimData
+      };
+      hostMesh = buildFurnitureMesh(hostItem, mats);
+    }
 
-    const hostMesh = buildFurnitureMesh(hostItem, mats);
     rootGroup.add(hostMesh);
   });
 
@@ -837,6 +934,9 @@ export async function applyDynamicTexture(
     if ('map' in mat) {
       (mat as any).map = texture;
     }
+    if ('color' in mat && (mat as any).color) {
+      (mat as any).color.setHex(0xffffff); // Reset material base color to white so texture image renders brightly
+    }
     if (roughness !== undefined && 'roughness' in mat) {
       (mat as any).roughness = roughness;
     }
@@ -847,21 +947,25 @@ export async function applyDynamicTexture(
   };
 
   if (Array.isArray(target)) {
-    target.forEach((m) => applyToMaterial(m));
+    target.forEach((m: THREE.Material) => applyToMaterial(m));
   } else if (target instanceof THREE.Material) {
     applyToMaterial(target);
   } else if (target instanceof THREE.Mesh) {
     if (Array.isArray(target.material)) {
-      target.material.forEach((m) => applyToMaterial(m));
+      target.material = target.material.map((m: THREE.Material) => m.clone());
+      target.material.forEach((m: THREE.Material) => applyToMaterial(m));
     } else if (target.material) {
+      target.material = target.material.clone();
       applyToMaterial(target.material);
     }
   } else if (target instanceof THREE.Object3D) {
     target.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         if (Array.isArray(child.material)) {
-          child.material.forEach((m) => applyToMaterial(m));
+          child.material = child.material.map((m: THREE.Material) => m.clone());
+          child.material.forEach((m: THREE.Material) => applyToMaterial(m));
         } else if (child.material) {
+          child.material = child.material.clone();
           applyToMaterial(child.material);
         }
       }

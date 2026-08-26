@@ -257,11 +257,11 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
           {/* 1. Import External 3D GLB/GLTF Button */}
           <button
             onClick={() => gltfInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-950 hover:bg-indigo-900 border border-indigo-700 text-indigo-200 rounded font-semibold text-xs transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold text-xs transition-colors shadow-md shadow-indigo-950 cursor-pointer"
             title="Importar Modelo 3D (.glb / .gltf)"
           >
-            <Upload className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Importar 3D (.glb)</span>
+            <Upload className="w-3.5 h-3.5 text-white" />
+            <span>Importar Modelo 3D (.glb)</span>
           </button>
 
           {/* 2. Apply Dynamic Texture Selector */}

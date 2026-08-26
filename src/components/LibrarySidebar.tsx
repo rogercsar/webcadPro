@@ -28,9 +28,16 @@ import {
   ChevronRight,
   Box,
   Building,
+  Home,
+  Warehouse,
+  Columns,
+  Plus,
+  Package,
+  Trash2,
   LucideIcon
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
+import { ImportObjectModal, CustomImportedItem } from './ImportObjectModal';
 
 interface LibrarySidebarProps {
   currentTool: ToolType;
@@ -39,9 +46,12 @@ interface LibrarySidebarProps {
 
 interface LibraryItem {
   id: ToolType;
+  customId?: string;
   label: string;
   icon: LucideIcon;
   color?: string;
+  isCustom?: boolean;
+  glbModelUrl?: string;
 }
 
 interface LibraryCategory {
@@ -56,91 +66,184 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   onSelectTool
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Categories definitions
-  const categories: LibraryCategory[] = [
-    {
-      id: 'obra',
-      title: 'Obra & Esquadrias',
-      icon: Building,
-      items: [
-        { id: 'DOOR', label: 'Porta', icon: DoorClosed },
-        { id: 'WINDOW', label: 'Janela Correr (1.2m)', icon: AppWindow },
-        { id: 'WINDOW_DOUBLE', label: 'Janela Dupla (1.5m)', icon: AppWindow },
-        { id: 'WINDOW_LARGE', label: 'Janela Vitrine (2.0m)', icon: AppWindow },
-        { id: 'ARCH', label: 'Arco / Abertura', icon: SquareDashed },
-        { id: 'OUTLET', label: 'Ponto Elétrico', icon: Zap, color: 'text-amber-400' }
-      ]
-    },
-    {
-      id: 'pisos',
-      title: 'Revestimentos & Pisos',
-      icon: Grid,
-      items: [
-        { id: 'FLOOR_WOOD', label: 'Piso Madeira', icon: Grid, color: 'text-amber-600' },
-        { id: 'FLOOR_TILE', label: 'Piso Cerâmico', icon: Grid, color: 'text-blue-400' }
-      ]
-    },
-    {
-      id: 'movel',
-      title: 'Mobiliário & Decoração',
-      icon: Sofa,
-      items: [
-        { id: 'BED', label: 'Cama', icon: Bed },
-        { id: 'WARDROBE', label: 'Guarda-Roupa', icon: DoorOpen },
-        { id: 'SOFA', label: 'Sofá', icon: Sofa },
-        { id: 'TV', label: 'Rack com TV', icon: Tv },
-        { id: 'TABLE', label: 'Mesa de Jantar', icon: UtensilsCrossed }
-      ]
-    },
-    {
-      id: 'banho_cozinha',
-      title: 'Banho & Cozinha',
-      icon: Bath,
-      items: [
-        { id: 'TOILET', label: 'Vaso Sanitário', icon: Bath },
-        { id: 'SHOWER', label: 'Box / Chuveiro', icon: ShowerHead },
-        { id: 'SINK_KITCHEN', label: 'Pia de Inox', icon: Droplets },
-        { id: 'STOVE', label: 'Fogão Cooktop', icon: Flame, color: 'text-orange-400' },
-        { id: 'FRIDGE', label: 'Geladeira', icon: Refrigerator }
-      ]
-    },
-    {
-      id: 'eletrica',
-      title: 'Instalações Elétricas',
-      icon: Zap,
-      items: [
-        { id: 'WIRE', label: 'Fiação Elétrica', icon: Activity, color: 'text-amber-400' },
-        { id: 'SWITCH', label: 'Interruptor', icon: ToggleRight, color: 'text-amber-400' },
-        { id: 'SOCKET', label: 'Tomada Dupla', icon: Plug, color: 'text-amber-400' },
-        { id: 'LAMP', label: 'Lâmpada / Spot', icon: Lightbulb, color: 'text-amber-300' }
-      ]
-    },
-    {
-      id: 'hidraulica',
-      title: 'Tubulações & Hidráulica',
-      icon: Droplets,
-      items: [
-        { id: 'PIPE', label: 'Tubulação Água', icon: Droplets, color: 'text-blue-400' },
-        { id: 'VALVE', label: 'Registro Pressão', icon: Disc, color: 'text-blue-400' },
-        { id: 'TAP', label: 'Torneira', icon: Pipette, color: 'text-blue-400' }
-      ]
-    },
-    {
-      id: 'vegetacao',
-      title: 'Paisagismo & Vegetação',
-      icon: Trees,
-      items: [
-        { id: 'TREE', label: 'Árvore (Park)', icon: Trees, color: 'text-emerald-400' },
-        { id: 'FLOWER', label: 'Flor / Vaso', icon: Flower2, color: 'text-pink-400' }
-      ]
+  // Load persistent custom items from localStorage
+  const [customItems, setCustomItems] = useState<CustomImportedItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('webcad_custom_imported_items');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
     }
-  ];
+  });
 
-  // Track expanded accordion categories
-  const [openCategoryIds, setOpenCategoryIds] = useState<string[]>(
-    categories.map((c) => c.id)
-  );
+  const handleAddCustomItem = (newItem: CustomImportedItem) => {
+    setCustomItems((prev) => {
+      const updated = [...prev, newItem];
+      try {
+        localStorage.setItem('webcad_custom_imported_items', JSON.stringify(updated));
+      } catch (e) {
+        console.error('LocalStorage error:', e);
+      }
+      return updated;
+    });
+  };
+
+  const handleBatchImportCustomItems = (newItems: CustomImportedItem[]) => {
+    setCustomItems((prev) => {
+      const updated = [...prev, ...newItems];
+      try {
+        localStorage.setItem('webcad_custom_imported_items', JSON.stringify(updated));
+      } catch (e) {
+        console.error('LocalStorage error:', e);
+      }
+      return updated;
+    });
+  };
+
+  // Base built-in categories definitions
+  const categories: LibraryCategory[] = useMemo(() => {
+    const baseCats: LibraryCategory[] = [
+      {
+        id: 'estruturas',
+        title: 'Estruturas & Edificações',
+        icon: Home,
+        items: [
+          { id: 'SOFA', label: 'Casa Unifamiliar', icon: Home, color: 'text-indigo-400' },
+          { id: 'SOFA', label: 'Edifício Residencial', icon: Building, color: 'text-cyan-400' },
+          { id: 'SOFA', label: 'Galpão / Cobertura', icon: Warehouse, color: 'text-amber-400' },
+          { id: 'SOFA', label: 'Pilar / Coluna', icon: Columns, color: 'text-zinc-300' }
+        ]
+      },
+      {
+        id: 'obra',
+        title: 'Obra & Esquadrias',
+        icon: Building,
+        items: [
+          { id: 'DOOR', label: 'Porta', icon: DoorClosed },
+          { id: 'WINDOW', label: 'Janela Correr (1.2m)', icon: AppWindow },
+          { id: 'WINDOW_DOUBLE', label: 'Janela Dupla (1.5m)', icon: AppWindow },
+          { id: 'WINDOW_LARGE', label: 'Janela Vitrine (2.0m)', icon: AppWindow },
+          { id: 'ARCH', label: 'Arco / Abertura', icon: SquareDashed },
+          { id: 'OUTLET', label: 'Ponto Elétrico', icon: Zap, color: 'text-amber-400' }
+        ]
+      },
+      {
+        id: 'pisos',
+        title: 'Revestimentos & Pisos',
+        icon: Grid,
+        items: [
+          { id: 'FLOOR_WOOD', label: 'Piso Madeira', icon: Grid, color: 'text-amber-600' },
+          { id: 'FLOOR_TILE', label: 'Piso Cerâmico', icon: Grid, color: 'text-blue-400' }
+        ]
+      },
+      {
+        id: 'movel',
+        title: 'Mobiliário & Decoração',
+        icon: Sofa,
+        items: [
+          { id: 'BED', label: 'Cama', icon: Bed },
+          { id: 'WARDROBE', label: 'Guarda-Roupa', icon: DoorOpen },
+          { id: 'SOFA', label: 'Sofá', icon: Sofa },
+          { id: 'TV', label: 'Rack com TV', icon: Tv },
+          { id: 'TABLE', label: 'Mesa de Jantar', icon: UtensilsCrossed }
+        ]
+      },
+      {
+        id: 'banho_cozinha',
+        title: 'Banho & Cozinha',
+        icon: Bath,
+        items: [
+          { id: 'TOILET', label: 'Vaso Sanitário', icon: Bath },
+          { id: 'SHOWER', label: 'Box / Chuveiro', icon: ShowerHead },
+          { id: 'SINK_KITCHEN', label: 'Pia de Inox', icon: Droplets },
+          { id: 'STOVE', label: 'Fogão Cooktop', icon: Flame, color: 'text-orange-400' },
+          { id: 'FRIDGE', label: 'Geladeira', icon: Refrigerator }
+        ]
+      },
+      {
+        id: 'eletrica',
+        title: 'Instalações Elétricas',
+        icon: Zap,
+        items: [
+          { id: 'WIRE', label: 'Fiação Elétrica', icon: Activity, color: 'text-amber-400' },
+          { id: 'SWITCH', label: 'Interruptor', icon: ToggleRight, color: 'text-amber-400' },
+          { id: 'SOCKET', label: 'Tomada Dupla', icon: Plug, color: 'text-amber-400' },
+          { id: 'LAMP', label: 'Lâmpada / Spot', icon: Lightbulb, color: 'text-amber-300' }
+        ]
+      },
+      {
+        id: 'hidraulica',
+        title: 'Tubulações & Hidráulica',
+        icon: Droplets,
+        items: [
+          { id: 'PIPE', label: 'Tubulação Água', icon: Droplets, color: 'text-blue-400' },
+          { id: 'VALVE', label: 'Registro Pressão', icon: Disc, color: 'text-blue-400' },
+          { id: 'TAP', label: 'Torneira', icon: Pipette, color: 'text-blue-400' }
+        ]
+      },
+      {
+        id: 'vegetacao',
+        title: 'Paisagismo & Vegetação',
+        icon: Trees,
+        items: [
+          { id: 'TREE', label: 'Árvore (Park)', icon: Trees, color: 'text-emerald-400' },
+          { id: 'FLOWER', label: 'Flor / Vaso', icon: Flower2, color: 'text-pink-400' }
+        ]
+      }
+    ];
+
+    // Merge custom imported items into their respective categories
+    if (customItems.length > 0) {
+      customItems.forEach((cItem) => {
+        const targetCat = baseCats.find((cat) => cat.id === cItem.category);
+        const mappedItem: LibraryItem = {
+          id: cItem.id,
+          customId: cItem.id,
+          label: cItem.label,
+          icon: Package,
+          color: cItem.color || 'text-cyan-400',
+          isCustom: true,
+          glbModelUrl: cItem.glbModelUrl
+        };
+        if (targetCat) {
+          targetCat.items.push(mappedItem);
+        } else {
+          let customCat = baseCats.find((cat) => cat.id === 'importados');
+          if (!customCat) {
+            customCat = {
+              id: 'importados',
+              title: 'Objetos Importados',
+              icon: Package,
+              items: []
+            };
+            baseCats.push(customCat);
+          }
+          customCat.items.push(mappedItem);
+        }
+      });
+    }
+
+    return baseCats;
+  }, [customItems]);
+
+  const handleRemoveCustomItem = (e: React.MouseEvent, customId?: string) => {
+    e.stopPropagation();
+    if (!customId) return;
+    setCustomItems((prev) => {
+      const updated = prev.filter((item) => item.id !== customId);
+      try {
+        localStorage.setItem('webcad_custom_imported_items', JSON.stringify(updated));
+      } catch (err) {
+        console.error('LocalStorage error:', err);
+      }
+      return updated;
+    });
+  };
+
+  // Track expanded accordion categories (by default empty so all start closed)
+  const [openCategoryIds, setOpenCategoryIds] = useState<string[]>([]);
 
   const toggleCategory = (catId: string) => {
     setOpenCategoryIds((prev) =>
@@ -159,11 +262,11 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
         return { ...cat, items: matchingItems };
       })
       .filter((cat) => cat.items.length > 0);
-  }, [searchQuery]);
+  }, [categories, searchQuery]);
 
   return (
     <aside className="w-52 bg-zinc-900/95 border-l border-zinc-800 flex flex-col h-full z-10 select-none shadow-xl backdrop-blur-md">
-      {/* Header Title & Search Bar */}
+      {/* Header Title, Search Bar & Import Object Button */}
       <div className="p-2 border-b border-zinc-800 flex flex-col gap-1.5 bg-zinc-950/60">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-zinc-100 font-bold text-[11px]">
@@ -186,6 +289,16 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
           />
           <Search className="w-3 h-3 text-zinc-500 absolute left-2 top-1.5" />
         </div>
+
+        {/* Import New Custom Object Button */}
+        <button
+          onClick={() => setIsImportModalOpen(true)}
+          className="w-full py-1 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-800 hover:border-cyan-500 text-cyan-300 rounded font-semibold text-[10px] flex items-center justify-center gap-1 transition-colors shadow-sm cursor-pointer"
+          title="Importar novo objeto tipo porta, janela, móvel, piso ou planta"
+        >
+          <Plus className="w-3 h-3 text-cyan-400" />
+          <span>Importar Novo Objeto</span>
+        </button>
       </div>
 
       {/* Accordion Categories List (Compact 2-column Grid of Objects) */}
@@ -226,26 +339,38 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                 {/* Submenu Grid (2 compact items per row) */}
                 {isOpen && (
                   <div className="p-1 grid grid-cols-2 gap-1 bg-zinc-950/40">
-                    {cat.items.map((item) => {
+                    {cat.items.map((item, iIdx) => {
                       const IconComp = item.icon;
                       const isActive = currentTool === item.id;
 
                       return (
-                        <button
-                          key={item.id}
+                        <div
+                          key={`${item.id}_${iIdx}`}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => onSelectTool(item.id)}
-                          className={`p-1.5 rounded flex flex-col items-center justify-center transition-all text-center border ${
+                          className={`p-1.5 rounded flex flex-col items-center justify-center transition-all text-center border relative cursor-pointer ${
                             isActive
                               ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500 shadow-sm font-bold'
                               : 'bg-zinc-900/80 border-zinc-800/80 hover:border-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-800/60'
                           }`}
                           title={`Inserir ${item.label}`}
                         >
+                          {item.isCustom && item.customId && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleRemoveCustomItem(e, item.customId)}
+                              className="absolute top-0.5 right-0.5 p-0.5 hover:bg-red-950/80 text-zinc-500 hover:text-red-400 rounded transition-colors z-10"
+                              title="Excluir este objeto da biblioteca"
+                            >
+                              <Trash2 className="w-2.5 h-2.5" />
+                            </button>
+                          )}
                           <IconComp className={`w-3.5 h-3.5 mb-1 ${item.color || 'text-cyan-400'}`} />
                           <span className="text-[9px] font-medium leading-tight line-clamp-2">
                             {item.label}
                           </span>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -255,6 +380,14 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
           })
         )}
       </div>
+
+      {/* Modal for Importing Custom Objects */}
+      <ImportObjectModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onAddItem={handleAddCustomItem}
+        onBatchImport={handleBatchImportCustomItems}
+      />
     </aside>
   );
 };

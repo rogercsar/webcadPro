@@ -24,7 +24,9 @@ export const App: React.FC = () => {
   const engineRef = useRef<CadCanvasEngine | null>(null);
 
   // App View state: 'landing' | 'dashboard' | 'editor'
-  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'editor'>('landing');
+  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'editor'>(() => {
+    return (localStorage.getItem('webcad_current_view') as any) || 'landing';
+  });
 
   // Auth modal state
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -44,6 +46,11 @@ export const App: React.FC = () => {
     plan: 'enterprise'
   });
 
+  const handleSetView = (view: 'landing' | 'dashboard' | 'editor') => {
+    setCurrentView(view);
+    localStorage.setItem('webcad_current_view', view);
+  };
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
@@ -55,6 +62,13 @@ export const App: React.FC = () => {
           avatarUrl: u.user_metadata?.avatar_url || prev.avatarUrl,
           plan: 'enterprise'
         }));
+        const savedView = localStorage.getItem('webcad_current_view');
+        if (savedView && savedView !== 'landing') {
+          setCurrentView(savedView as any);
+        } else {
+          setCurrentView('dashboard');
+          localStorage.setItem('webcad_current_view', 'dashboard');
+        }
       }
     });
 
@@ -181,15 +195,7 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleUpdateBim = (metadata: BimMetadata) => {
-    if (!engineRef.current) return;
-    const eng = engineRef.current;
-    if (eng.state.selectedItemIndex !== -1) {
-      eng.items[eng.state.selectedItemIndex].bimData = metadata;
-      eng.saveStateToHistory();
-      eng.render();
-    }
-  };
+
 
   const handleOpenProjectFromDashboard = (projectData?: Partial<CadProject>) => {
     setCurrentView('editor');
@@ -203,7 +209,9 @@ export const App: React.FC = () => {
     }, 100);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    localStorage.removeItem('webcad_current_view');
     setCurrentView('landing');
   };
 
@@ -229,6 +237,7 @@ export const App: React.FC = () => {
             ) || 0,
           height: engineRef.current.chainProperties[engineRef.current.state.selectedChainIndex]?.height || 2.8,
           thickness: engineRef.current.chainProperties[engineRef.current.state.selectedChainIndex]?.thickness || 0.2,
+          texture: engineRef.current.chainProperties[engineRef.current.state.selectedChainIndex]?.texture || 'default',
           layerId: 'layer-alvenaria'
         }
       : undefined;
@@ -256,6 +265,46 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleUpdateBim = (metadata: BimMetadata) => {
+    if (!engineRef.current) return;
+    const eng = engineRef.current;
+    if (eng.state.selectedItemIndex !== -1 && eng.items[eng.state.selectedItemIndex]) {
+      eng.items[eng.state.selectedItemIndex].bimData = {
+        ...eng.items[eng.state.selectedItemIndex].bimData,
+        ...metadata
+      };
+      eng.saveStateToHistory();
+      eng.render();
+      handleStateChange();
+    } else if (eng.state.selectedHostedIndex !== -1 && eng.hostedObjs[eng.state.selectedHostedIndex]) {
+      eng.hostedObjs[eng.state.selectedHostedIndex].bimData = {
+        ...eng.hostedObjs[eng.state.selectedHostedIndex].bimData,
+        ...metadata
+      };
+      eng.saveStateToHistory();
+      eng.render();
+      handleStateChange();
+    } else if (eng.state.selectedFloorIndex !== -1 && eng.floors[eng.state.selectedFloorIndex]) {
+      eng.floors[eng.state.selectedFloorIndex].bimData = {
+        ...eng.floors[eng.state.selectedFloorIndex].bimData,
+        ...metadata
+      };
+      eng.saveStateToHistory();
+      eng.render();
+      handleStateChange();
+    } else if (eng.state.selectedChainIndex !== -1) {
+      const cIdx = eng.state.selectedChainIndex;
+      if (!eng.chainProperties[cIdx]) {
+        eng.chainProperties[cIdx] = { height: 2.8, thickness: 0.2, texture: metadata.texture };
+      } else {
+        eng.chainProperties[cIdx].texture = metadata.texture;
+      }
+      eng.saveStateToHistory();
+      eng.render();
+      handleStateChange();
+    }
+  };
+
   const handleUpdateText = (newLabel: string) => {
     if (!engineRef.current) return;
     const eng = engineRef.current;
@@ -278,7 +327,7 @@ export const App: React.FC = () => {
             setAuthMode('register');
             setIsAuthOpen(true);
           }}
-          onEnterEditor={() => setCurrentView('dashboard')}
+          onEnterEditor={() => handleSetView('dashboard')}
         />
         <AuthModal
           isOpen={isAuthOpen}
@@ -294,7 +343,7 @@ export const App: React.FC = () => {
                 plan: 'enterprise'
               }));
             }
-            setCurrentView('dashboard');
+            handleSetView('dashboard');
           }}
           onSwitchMode={(mode) => setAuthMode(mode)}
         />
@@ -307,7 +356,10 @@ export const App: React.FC = () => {
       <Dashboard
         userProfile={userProfile}
         onUpdateUserProfile={(updated) => setUserProfile(updated)}
-        onOpenProject={handleOpenProjectFromDashboard}
+        onOpenProject={(proj) => {
+          if (proj?.name) setActiveProjectName(proj.name);
+          handleSetView('editor');
+        }}
         onLogout={handleLogout}
       />
     );
@@ -339,7 +391,7 @@ export const App: React.FC = () => {
         onOpenZoning={() => setIsZoningOpen(true)}
         onOpen3D={() => setIs3DOpen(true)}
         onOpenAi={() => setIsAiOpen(true)}
-        onBackToDashboard={() => setCurrentView('dashboard')}
+        onBackToDashboard={() => handleSetView('dashboard')}
       />
 
       {/* Primary Toolbar (Commands & Tool Groups) */}
