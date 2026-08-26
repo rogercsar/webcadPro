@@ -18,6 +18,8 @@ import { generateZonedLayout, convertZonedLayoutToCADData } from '../engine/zoni
 import { ProfileModal, UserProfileData } from './ProfileModal';
 
 interface DashboardProps {
+  userProfile?: UserProfileData;
+  onUpdateUserProfile?: (updated: UserProfileData) => void;
   onOpenProject: (projectData?: Partial<CadProject>) => void;
   onLogout: () => void;
 }
@@ -31,10 +33,14 @@ interface SavedProjectMeta {
   data: Partial<CadProject>;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onOpenProject, onLogout }) => {
-  // User Profile state
-  const [userProfile, setUserProfile] = useState<UserProfileData>({
-    fullName: 'Novo Usuário',
+export const Dashboard: React.FC<DashboardProps> = ({
+  userProfile: propUserProfile,
+  onUpdateUserProfile,
+  onOpenProject,
+  onLogout
+}) => {
+  const [localProfile, setLocalProfile] = useState<UserProfileData>({
+    fullName: 'Usuário WebCAD',
     email: 'usuario@exemplo.com',
     phone: '',
     profession: 'Arquiteto / Engenheiro',
@@ -42,8 +48,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onOpenProject, onLogout })
     city: '',
     state: '',
     zipCode: '',
-    plan: 'pro'
+    plan: 'enterprise'
   });
+
+  const userProfile = propUserProfile || localProfile;
+
+  const handleSaveProfile = (updated: UserProfileData) => {
+    setLocalProfile(updated);
+    onUpdateUserProfile?.(updated);
+  };
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
@@ -271,7 +284,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onOpenProject, onLogout })
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         profileData={userProfile}
-        onSaveProfile={(updated) => setUserProfile(updated)}
+        onSaveProfile={handleSaveProfile}
       />
     </div>
   );

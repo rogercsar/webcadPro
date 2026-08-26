@@ -6,7 +6,7 @@ interface AuthModalProps {
   isOpen: boolean;
   mode: 'login' | 'register';
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (userData?: { email: string; name?: string }) => void;
   onSwitchMode: (mode: 'login' | 'register') => void;
 }
 
@@ -37,28 +37,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    let userDisplayName = name || email.split('@')[0];
+
     try {
       if (mode === 'register') {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: { data: { full_name: name } }
         });
+        if (data?.user?.user_metadata?.full_name) {
+          userDisplayName = data.user.user_metadata.full_name;
+        }
         if (error && !error.message.includes('FetchError')) {
           console.warn('Supabase register notification:', error.message);
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email,
           password
         });
+        if (data?.user?.user_metadata?.full_name) {
+          userDisplayName = data.user.user_metadata.full_name;
+        }
         if (error && !error.message.includes('FetchError')) {
           console.warn('Supabase auth fallback:', error.message);
         }
       }
-      onSuccess();
+      onSuccess({ email, name: userDisplayName });
     } catch (err: any) {
-      onSuccess();
+      onSuccess({ email, name: userDisplayName });
     } finally {
       setLoading(false);
     }

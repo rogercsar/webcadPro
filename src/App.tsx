@@ -17,6 +17,8 @@ import { Dashboard } from './components/Dashboard';
 import { CadCanvasEngine } from './engine/cadCanvasEngine';
 import { exportProjectToGLB } from './engine/glbExporter';
 import { ToolType, ItemObject, FloorPolygon, BimMetadata, CadProject } from './lib/types';
+import { UserProfileData } from './components/ProfileModal';
+import { supabase } from './lib/supabase';
 
 export const App: React.FC = () => {
   const engineRef = useRef<CadCanvasEngine | null>(null);
@@ -29,6 +31,46 @@ export const App: React.FC = () => {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
   const [activeProjectName, setActiveProjectName] = useState('Novo Projeto');
+
+  const [userProfile, setUserProfile] = useState<UserProfileData>({
+    fullName: 'Usuário WebCAD',
+    email: 'usuario@exemplo.com',
+    phone: '',
+    profession: 'Arquiteto / Engenheiro',
+    address: '',
+    city: '',
+    state: '',
+    zipCode: '',
+    plan: 'enterprise'
+  });
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        const u = session.user;
+        setUserProfile((prev) => ({
+          ...prev,
+          email: u.email || prev.email,
+          fullName: u.user_metadata?.full_name || u.email?.split('@')[0] || prev.fullName,
+          plan: 'enterprise'
+        }));
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_evt, session) => {
+      if (session?.user) {
+        const u = session.user;
+        setUserProfile((prev) => ({
+          ...prev,
+          email: u.email || prev.email,
+          fullName: u.user_metadata?.full_name || u.email?.split('@')[0] || prev.fullName,
+          plan: 'enterprise'
+        }));
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
   const [isZoningOpen, setIsZoningOpen] = useState(false);
@@ -234,8 +276,16 @@ export const App: React.FC = () => {
           isOpen={isAuthOpen}
           mode={authMode}
           onClose={() => setIsAuthOpen(false)}
-          onSuccess={() => {
+          onSuccess={(userData) => {
             setIsAuthOpen(false);
+            if (userData) {
+              setUserProfile((prev) => ({
+                ...prev,
+                email: userData.email,
+                fullName: userData.name || userData.email.split('@')[0],
+                plan: 'enterprise'
+              }));
+            }
             setCurrentView('dashboard');
           }}
           onSwitchMode={(mode) => setAuthMode(mode)}
@@ -247,6 +297,8 @@ export const App: React.FC = () => {
   if (currentView === 'dashboard') {
     return (
       <Dashboard
+        userProfile={userProfile}
+        onUpdateUserProfile={(updated) => setUserProfile(updated)}
         onOpenProject={handleOpenProjectFromDashboard}
         onLogout={handleLogout}
       />
