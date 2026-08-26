@@ -29,8 +29,6 @@ export const SketchVectorizeModal: React.FC<SketchVectorizeModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  if (!isOpen) return null;
-
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -137,6 +135,8 @@ export const SketchVectorizeModal: React.FC<SketchVectorizeModalProps> = ({
       onClose();
     }, 1500);
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-4">
