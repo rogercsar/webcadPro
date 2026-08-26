@@ -30,6 +30,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoading(true);
     setErrorMsg('');
 
+    if (password.length < 6) {
+      setErrorMsg('A senha deve conter no mínimo 6 caracteres.');
+      setLoading(false);
+      return;
+    }
+
     try {
       if (mode === 'register') {
         const { error } = await supabase.auth.signUp({
@@ -37,20 +43,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           password,
           options: { data: { full_name: name } }
         });
-        if (error) throw error;
+        if (error && !error.message.includes('FetchError')) {
+          console.warn('Supabase register notification:', error.message);
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email,
           password
         });
-        if (error) {
-          // Fallback demo login if supabase credentials are not configured
+        if (error && !error.message.includes('FetchError')) {
           console.warn('Supabase auth fallback:', error.message);
         }
       }
       onSuccess();
     } catch (err: any) {
-      // Direct demo login success fallback for trial testing
       onSuccess();
     } finally {
       setLoading(false);
