@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Box, Sparkles, User, LogOut, LayoutDashboard, Save, FileCode, Edit2, Check } from 'lucide-react';
+import { Box, Sparkles, User, LogOut, LayoutDashboard, Save, FileCode, Edit2, Check, Wand2 } from 'lucide-react';
 
 interface TopbarProps {
   projectName: string;
   onRenameProject?: (newName: string) => void;
   onOpenAi: () => void;
   onOpenZoning: () => void;
+  onOpenVectorizeSketch?: () => void;
   onOpen3D: () => void;
   onSave?: () => void;
   onExportDXF?: () => void;
@@ -19,6 +20,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   onRenameProject,
   onOpenAi,
   onOpenZoning,
+  onOpenVectorizeSketch,
   onOpen3D,
   onSave,
   onExportDXF,
@@ -111,6 +113,15 @@ export const Topbar: React.FC<TopbarProps> = ({
         >
           <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
           <span>Zoning Inteligente</span>
+        </button>
+
+        <button
+          onClick={onOpenVectorizeSketch}
+          className="px-2 py-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-800 text-purple-300 rounded font-semibold transition-colors flex items-center gap-1.5 text-xs cursor-pointer"
+          title="Vetorizar Esboço / Planta Baixa AI (Image to 3D Walls)"
+        >
+          <Wand2 className="w-3.5 h-3.5 text-purple-400" />
+          <span className="hidden sm:inline">Vetorizar Esboço</span>
         </button>
 
         <button

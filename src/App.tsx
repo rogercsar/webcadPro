@@ -391,6 +391,7 @@ export const App: React.FC = () => {
           }
         }}
         onOpenZoning={() => setIsZoningOpen(true)}
+        onOpenVectorizeSketch={() => setIsVectorizeSketchOpen(true)}
         onOpen3D={() => setIs3DOpen(true)}
         onOpenAi={() => setIsAiOpen(true)}
         onBackToDashboard={() => handleSetView('dashboard')}
