@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ItemObject, FloorPolygon, BimMetadata, Layer } from '../lib/types';
 import { Sliders, Layers, Tag, DollarSign, Box, Type, Palette, Upload } from 'lucide-react';
 
+import { uploadToSupabaseBucket } from '../lib/storage';
+
 interface SelectedWallInfo {
   index: number;
   length: number;
@@ -57,22 +59,37 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     'layer-alvenaria';
   const targetBim = selectedItem?.bimData || selectedFloor?.bimData || (selectedWall ? { texture: selectedWall.texture } : {});
 
-  const handleCustomTextureFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCustomTextureFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        if (evt.target?.result) {
-          onUpdateBim?.({
-            ...targetBim,
-            texture: evt.target.result as string,
-            textureRepeatX: targetBim.textureRepeatX || 4,
-            textureRepeatY: targetBim.textureRepeatY || 4
-          });
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    try {
+      const publicUrl = await uploadToSupabaseBucket(file, file.name);
+      if (publicUrl) {
+        onUpdateBim?.({
+          ...targetBim,
+          texture: publicUrl,
+          textureRepeatX: targetBim.textureRepeatX || 4,
+          textureRepeatY: targetBim.textureRepeatY || 4
+        });
+        return;
+      }
+    } catch (err) {
+      console.warn('Supabase texture upload notice:', err);
     }
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      if (evt.target?.result) {
+        onUpdateBim?.({
+          ...targetBim,
+          texture: evt.target.result as string,
+          textureRepeatX: targetBim.textureRepeatX || 4,
+          textureRepeatY: targetBim.textureRepeatY || 4
+        });
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
