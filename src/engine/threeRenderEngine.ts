@@ -394,6 +394,104 @@ export function buildFurnitureMesh(
     const light = new THREE.PointLight(0xfffaed, 1.0, 6);
     light.position.set(0, WALL_H - 0.2, 0);
     group.add(light);
+  } else if (item.type === 'CAR_SEDAN') {
+    const carMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.3, metalness: 0.7 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.9, transparent: true, opacity: 0.6 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+    const bodyGeo = new THREE.BoxGeometry(1.8, 0.6, 4.5);
+    const bodyMesh = new THREE.Mesh(bodyGeo, carMat);
+    bodyMesh.position.set(0, 0.55, 0);
+    group.add(bodyMesh);
+
+    const cabinGeo = new THREE.BoxGeometry(1.5, 0.55, 2.2);
+    const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
+    cabinMesh.position.set(0, 1.1, -0.2);
+    group.add(cabinMesh);
+
+    [[-0.9, 0.35, 1.3], [0.9, 0.35, 1.3], [-0.9, 0.35, -1.3], [0.9, 0.35, -1.3]].forEach(([wx, wy, wz]) => {
+      const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMesh = new THREE.Mesh(wheelGeo, wheelMat);
+      wheelMesh.position.set(wx, wy, wz);
+      group.add(wheelMesh);
+    });
+  } else if (item.type === 'CAR_SUV') {
+    const suvMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.8 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.9, transparent: true, opacity: 0.6 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+    const bodyGeo = new THREE.BoxGeometry(1.9, 0.8, 4.8);
+    const bodyMesh = new THREE.Mesh(bodyGeo, suvMat);
+    bodyMesh.position.set(0, 0.7, 0);
+    group.add(bodyMesh);
+
+    const cabinGeo = new THREE.BoxGeometry(1.7, 0.7, 2.8);
+    const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
+    cabinMesh.position.set(0, 1.45, -0.2);
+    group.add(cabinMesh);
+
+    [[-0.95, 0.45, 1.4], [0.95, 0.45, 1.4], [-0.95, 0.45, -1.4], [0.95, 0.45, -1.4]].forEach(([wx, wy, wz]) => {
+      const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMesh = new THREE.Mesh(wheelGeo, wheelMat);
+      wheelMesh.position.set(wx, wy, wz);
+      group.add(wheelMesh);
+    });
+  } else if (item.type === 'MOTORCYCLE') {
+    const motoMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4, metalness: 0.6 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+    const frameGeo = new THREE.BoxGeometry(0.4, 0.5, 1.4);
+    const frameMesh = new THREE.Mesh(frameGeo, motoMat);
+    frameMesh.position.set(0, 0.6, 0);
+    group.add(frameMesh);
+
+    [[0, 0.35, 0.7], [0, 0.35, -0.7]].forEach(([wx, wy, wz]) => {
+      const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.1, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMesh = new THREE.Mesh(wheelGeo, wheelMat);
+      wheelMesh.position.set(wx, wy, wz);
+      group.add(wheelMesh);
+    });
+  } else if (item.type === 'PICKUP_TRUCK') {
+    const truckMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.4, metalness: 0.6 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.9, transparent: true, opacity: 0.6 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+    const bodyGeo = new THREE.BoxGeometry(2.0, 0.8, 5.2);
+    const bodyMesh = new THREE.Mesh(bodyGeo, truckMat);
+    bodyMesh.position.set(0, 0.7, 0);
+    group.add(bodyMesh);
+
+    const cabinGeo = new THREE.BoxGeometry(1.8, 0.75, 2.0);
+    const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
+    cabinMesh.position.set(0, 1.45, 0.6);
+    group.add(cabinMesh);
+
+    [[-1.0, 0.45, 1.6], [1.0, 0.45, 1.6], [-1.0, 0.45, -1.6], [1.0, 0.45, -1.6]].forEach(([wx, wy, wz]) => {
+      const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.32, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMesh = new THREE.Mesh(wheelGeo, wheelMat);
+      wheelMesh.position.set(wx, wy, wz);
+      group.add(wheelMesh);
+    });
+  } else if (item.type === 'BICYCLE') {
+    const bikeMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.5, metalness: 0.5 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+    const frameGeo = new THREE.BoxGeometry(0.1, 0.4, 1.2);
+    const frameMesh = new THREE.Mesh(frameGeo, bikeMat);
+    frameMesh.position.set(0, 0.5, 0);
+    group.add(frameMesh);
+
+    [[0, 0.3, 0.6], [0, 0.3, -0.6]].forEach(([wx, wy, wz]) => {
+      const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.05, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMesh = new THREE.Mesh(wheelGeo, wheelMat);
+      wheelMesh.position.set(wx, wy, wz);
+      group.add(wheelMesh);
+    });
   } else {
     // Generic fallback furniture box
     const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
@@ -421,6 +519,20 @@ export function buildFurnitureMesh(
   return group;
 }
 
+export type GroundTerrainType = 'earth' | 'grass' | 'concrete' | 'asphalt' | 'tiles' | 'wood';
+
+export const GROUND_TERRAIN_CONFIGS: Record<
+  GroundTerrainType,
+  { label: string; color: number; roughness: number; metalness: number; textureType?: 'grass' | 'tile' | 'wood' | 'brick' }
+> = {
+  earth: { label: 'Terreno: Terra / Solo Marrom', color: 0x6e4e37, roughness: 0.85, metalness: 0.0 },
+  grass: { label: 'Terreno: Grama / Jardim', color: 0x3d7e43, roughness: 0.9, metalness: 0.0, textureType: 'grass' },
+  concrete: { label: 'Terreno: Cimento / Calçada', color: 0x8c8c94, roughness: 0.7, metalness: 0.1 },
+  asphalt: { label: 'Terreno: Asfalto / Vaga', color: 0x38383c, roughness: 0.8, metalness: 0.2 },
+  tiles: { label: 'Terreno: Piso Cerâmico', color: 0xdededc, roughness: 0.3, metalness: 0.1, textureType: 'tile' },
+  wood: { label: 'Terreno: Deck de Madeira', color: 0x8a5a36, roughness: 0.6, metalness: 0.0, textureType: 'wood' }
+};
+
 /**
  * Builds full 3D Scene object containing Floor Planes, Miter-Joined Wall Geometries, Furniture, and Vegetation.
  */
@@ -430,12 +542,61 @@ export function build3DSceneObjects(
   hostedObjs: HostedObject[],
   floors: FloorPolygon[],
   items: ItemObject[],
-  wiresPipes: WireOrPipe[] = []
+  wiresPipes: WireOrPipe[] = [],
+  groundTerrain: GroundTerrainType = 'earth'
 ): THREE.Group {
   const rootGroup = new THREE.Group();
   rootGroup.name = 'WebCAD_Project_Root';
 
   const mats = createMaterialLibrary();
+
+  // 0. Build Base Ground Terrain Plane covering full grid
+  let minX = -40, maxX = 40, minY = -40, maxY = 40;
+  chains.forEach((chain) => {
+    chain.forEach((pt) => {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    });
+  });
+  const groundWidth = Math.max(400, (maxX - minX) * 4);
+  const groundHeight = Math.max(400, (maxY - minY) * 4);
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+
+  const baseGroundGeo = new THREE.PlaneGeometry(groundWidth, groundHeight, 32, 32);
+  const terrainConfig = GROUND_TERRAIN_CONFIGS[groundTerrain] || GROUND_TERRAIN_CONFIGS.earth;
+
+  const baseGroundMat = new THREE.MeshStandardMaterial({
+    color: terrainConfig.color,
+    roughness: terrainConfig.roughness,
+    metalness: terrainConfig.metalness,
+    side: THREE.FrontSide
+  });
+
+  const baseGroundMesh = new THREE.Mesh(baseGroundGeo, baseGroundMat);
+  baseGroundMesh.name = 'WebCAD_Base_Ground_Terrain';
+  baseGroundMesh.rotation.x = -Math.PI / 2;
+  baseGroundMesh.position.set(centerX, -0.01, -centerY);
+  baseGroundMesh.receiveShadow = true;
+
+  if (terrainConfig.textureType) {
+    const texSrc = generateProceduralTexture(terrainConfig.textureType);
+    if (texSrc) {
+      applyDynamicTexture(baseGroundMesh, texSrc, { repeatX: 24, repeatY: 24 });
+    }
+  }
+
+  const groundBim: BimMetadata = {
+    bimType: 'IfcSite',
+    roomName: 'Terreno / Piso Base Geral',
+    zone: 'service',
+    material: terrainConfig.label,
+    area: groundWidth * groundHeight
+  };
+  baseGroundMesh.userData = groundBim;
+  rootGroup.add(baseGroundMesh);
 
   // 1. Build Floors (Slabs)
   floors.forEach((f, idx) => {
@@ -1070,6 +1231,71 @@ export function generateProceduralTexture(type: 'wood' | 'tile' | 'brick' | 'mar
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
     }
   }
+
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * Generates a 360° texture with azure blue sky + clouds above horizon, and dark charcoal ground below floor grid.
+ */
+export function generateCloudSkyTexture(): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  // 1. Upper Sky Hemisphere (y: 0 -> 256): Azure Blue Sky with Clouds
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 256);
+  skyGrad.addColorStop(0.0, '#0f3460'); // Deep Zenith Blue
+  skyGrad.addColorStop(0.35, '#1e64b8'); // Azure Blue
+  skyGrad.addColorStop(0.7, '#439be8'); // Sky Blue
+  skyGrad.addColorStop(0.92, '#bce0fd'); // Soft Horizon Glow
+  skyGrad.addColorStop(1.0, '#27272a'); // Horizon Line
+
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // 2. Lower Ground Hemisphere (y: 256 -> 512): Dark Charcoal Black Base Below Grid
+  const groundGrad = ctx.createLinearGradient(0, 256, 0, 512);
+  groundGrad.addColorStop(0.0, '#27272a');
+  groundGrad.addColorStop(0.08, '#121215');
+  groundGrad.addColorStop(1.0, '#09090b');
+
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, 256, 1024, 256);
+
+  // 3. Draw Soft Procedural Clouds on Upper Sky Hemisphere (y < 210)
+  const drawCloudCluster = (cx: number, cy: number, rx: number, ry: number) => {
+    const cloudGrad = ctx.createRadialGradient(cx, cy, rx * 0.1, cx, cy, rx);
+    cloudGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.9)');
+    cloudGrad.addColorStop(0.4, 'rgba(255, 255, 255, 0.65)');
+    cloudGrad.addColorStop(0.85, 'rgba(235, 245, 255, 0.2)');
+    cloudGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+
+    ctx.fillStyle = cloudGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  const cloudClusters = [
+    { x: 150, y: 100, rx: 140, ry: 40 },
+    { x: 240, y: 90, rx: 100, ry: 30 },
+    { x: 450, y: 120, rx: 160, ry: 45 },
+    { x: 560, y: 110, rx: 120, ry: 35 },
+    { x: 780, y: 90, rx: 150, ry: 40 },
+    { x: 880, y: 100, rx: 90, ry: 25 },
+    { x: 300, y: 150, rx: 170, ry: 50 },
+    { x: 680, y: 130, rx: 160, ry: 45 },
+    { x: 940, y: 120, rx: 110, ry: 35 }
+  ];
+
+  cloudClusters.forEach((c) => {
+    drawCloudCluster(c.x, c.y, c.rx, c.ry);
+    drawCloudCluster(c.x + 40, c.y - 12, c.rx * 0.7, c.ry * 0.8);
+    drawCloudCluster(c.x - 35, c.y + 10, c.rx * 0.85, c.ry * 0.75);
+  });
 
   return canvas.toDataURL('image/png');
 }

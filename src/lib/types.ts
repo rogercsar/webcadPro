@@ -37,6 +37,17 @@ export type ToolType =
   | 'FLOOR_TILE'
   | 'TREE'
   | 'FLOWER'
+  | 'CAR_SEDAN'
+  | 'CAR_SUV'
+  | 'MOTORCYCLE'
+  | 'PICKUP_TRUCK'
+  | 'BICYCLE'
+  | 'TERRAIN_GRASS'
+  | 'TERRAIN_EARTH'
+  | 'TERRAIN_CONCRETE'
+  | 'TERRAIN_ASPHALT'
+  | 'TERRAIN_TILES'
+  | 'TERRAIN_WOOD'
   | (string & {});
 
 export type RoomZone = 'social' | 'private' | 'service';
@@ -137,10 +148,16 @@ export interface ItemObject {
     | 'FLOWER'
     | 'DOOR'
     | 'WINDOW'
+    | 'CAR_SEDAN'
+    | 'CAR_SUV'
+    | 'MOTORCYCLE'
+    | 'PICKUP_TRUCK'
+    | 'BICYCLE'
     | 'WINDOW_DOUBLE'
     | 'WINDOW_LARGE'
     | 'ARCH'
-    | 'OUTLET';
+    | 'OUTLET'
+    | (string & {});
   x: number;
   y: number;
   rotation: number;

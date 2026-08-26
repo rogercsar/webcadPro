@@ -1,13 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { X, Sun, Download, RefreshCw, Box, Upload, Palette, Check } from 'lucide-react';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { X, Sun, Download, RefreshCw, Box, Upload, Palette, Check, Compass, Mountain } from 'lucide-react';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
 import {
   build3DSceneObjects,
   loadExternalGLTFModel,
   applyDynamicTexture,
-  generateProceduralTexture
+  generateProceduralTexture,
+  generateCloudSkyTexture,
+  GroundTerrainType,
+  GROUND_TERRAIN_CONFIGS
 } from '../engine/threeRenderEngine';
 import { exportProjectToGLB } from '../engine/glbExporter';
 
@@ -29,11 +33,16 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
+  const skyRef = useRef<Sky | null>(null);
+  const skyDomeRef = useRef<THREE.Mesh | null>(null);
   const animFrameIdRef = useRef<number | null>(null);
   const gltfInputRef = useRef<HTMLInputElement | null>(null);
   const textureInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [lightIntensity, setLightIntensity] = useState<number>(1.0);
+  const [lightIntensity, setLightIntensity] = useState<number>(1.2);
+  const [sunElevation, setSunElevation] = useState<number>(72);
+  const [sunAzimuth, setSunAzimuth] = useState<number>(90);
+  const [selectedGroundTerrain, setSelectedGroundTerrain] = useState<GroundTerrainType>('earth');
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [selectedTexturePreset, setSelectedTexturePreset] = useState<string>('wood');
@@ -48,19 +57,21 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
 
     // 1. Initialize Scene & Camera
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x18181b);
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 2000);
     camera.position.set(-12, 16, 20);
 
-    // 2. Initialize WebGL Renderer
+    // 2. Initialize WebGL Renderer with PCFSoftShadowMap and ACESFilmicToneMapping
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.localClippingEnabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05; // Controlled exposure between 1.0 and 1.1 to prevent white blowout
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -72,19 +83,59 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     controls.dampingFactor = 0.05;
     controlsRef.current = controls;
 
-    // 4. Ambient & Directional Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    // 4. Realistic 360° Textured Cloud Skybox Dome (HDRI Architectural Sky with Clouds)
+    const skyGeo = new THREE.SphereGeometry(1000, 60, 40);
+    const skyTex = new THREE.TextureLoader().load(generateCloudSkyTexture());
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    skyTex.mapping = THREE.EquirectangularReflectionMapping;
+
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: skyTex,
+      side: THREE.BackSide
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(skyDome);
+    skyDomeRef.current = skyDome;
+
+    // 5. Directional Sun Light & Ambient Light (Balanced)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
     scene.add(ambientLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, lightIntensity);
-    dirLight.position.set(20, 40, 20);
+    const dirLight = new THREE.DirectionalLight(0xfff8eb, lightIntensity);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
     dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.bias = -0.0003;
+
+    const d = 35;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 250;
+
     scene.add(dirLight);
     lightRef.current = dirLight;
 
-    // 5. Grid Helper
+    // Helper to calculate solar position from Elevation (phi = 90 - elev) & Azimuth (theta = azim)
+    const updateSun = (elev: number, azim: number, intens: number) => {
+      const sun = new THREE.Vector3();
+      const phi = THREE.MathUtils.degToRad(90 - elev);
+      const theta = THREE.MathUtils.degToRad(azim);
+      sun.setFromSphericalCoords(1, phi, theta);
+
+      dirLight.position.copy(sun).multiplyScalar(100);
+      dirLight.intensity = intens;
+
+      if (skyDomeRef.current) {
+        skyDomeRef.current.rotation.y = THREE.MathUtils.degToRad(azim);
+      }
+    };
+
+    updateSun(sunElevation, sunAzimuth, lightIntensity);
+
+    // 6. Grid Helper
     const gridHelper = new THREE.GridHelper(60, 60, 0x3f3f46, 0x27272a);
     gridHelper.position.y = -0.06;
     scene.add(gridHelper);
@@ -101,10 +152,84 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
 
     scene.add(projectRoot);
 
-    // Render loop
+    // 7. Wind Particle System (Pollen / Sunlit Dust Floating Specks)
+    const createSoftParticleCanvas = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0.0, 'rgba(255, 255, 245, 1.0)');
+        grad.addColorStop(0.3, 'rgba(255, 248, 220, 0.7)');
+        grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.2)');
+        grad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(32, 32, 32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return canvas;
+    };
+
+    const PARTICLE_COUNT = 40;
+    const areaSize = 80;
+    const areaHeight = 25;
+    const halfArea = areaSize / 2;
+
+    const windGeo = new THREE.BufferGeometry();
+    const positions = new Float32Array(PARTICLE_COUNT * 3);
+    const speeds = new Float32Array(PARTICLE_COUNT);
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * areaSize;
+      positions[i * 3 + 1] = Math.random() * areaHeight + 0.5;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * areaSize;
+      speeds[i] = 0.4 + Math.random() * 0.8;
+    }
+
+    windGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    const particleTex = new THREE.CanvasTexture(createSoftParticleCanvas());
+    const windMat = new THREE.PointsMaterial({
+      size: 0.18,
+      map: particleTex,
+      transparent: true,
+      opacity: 0.25,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const windParticles = new THREE.Points(windGeo, windMat);
+    scene.add(windParticles);
+
+    // 8. Render Loop with Trigonometric Wind Wave Motion Animation
+    const clock = new THREE.Clock();
+
     const animate = () => {
       animFrameIdRef.current = requestAnimationFrame(animate);
       controls.update();
+
+      const elapsedTime = clock.getElapsedTime();
+      const posAttr = windGeo.attributes.position as THREE.BufferAttribute;
+      const posArray = posAttr.array as Float32Array;
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const i3 = i * 3;
+        const speed = speeds[i];
+
+        // Smooth wave movement
+        posArray[i3] += speed * 0.06 + Math.sin(elapsedTime * 0.8 + i) * 0.015;
+        posArray[i3 + 1] += Math.sin(elapsedTime * 1.5 + i) * 0.012;
+        posArray[i3 + 2] += Math.cos(elapsedTime * 0.6 + i) * 0.03;
+
+        // Wrap around when leaving bounds (Infinite Seamless Loop)
+        if (posArray[i3] > halfArea) posArray[i3] = -halfArea;
+        if (posArray[i3 + 2] > halfArea) posArray[i3 + 2] = -halfArea;
+        else if (posArray[i3 + 2] < -halfArea) posArray[i3 + 2] = halfArea;
+      }
+
+      posAttr.needsUpdate = true;
       renderer.render(scene, camera);
     };
     animate();
@@ -123,14 +248,102 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     return () => {
       window.removeEventListener('resize', handleResize);
       if (animFrameIdRef.current) cancelAnimationFrame(animFrameIdRef.current);
+
+      // 1. Dispose OrbitControls
+      controls.dispose();
+
+      // 2. Clear Scene & Dispose Geometries, Materials, and Textures
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.LineSegments) {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) {
+              obj.material.forEach((mat) => {
+                if ('map' in mat && (mat as any).map) (mat as any).map.dispose();
+                mat.dispose();
+              });
+            } else {
+              if ('map' in obj.material && (obj.material as any).map) (obj.material as any).map.dispose();
+              obj.material.dispose();
+            }
+          }
+        }
+      });
+      scene.clear();
+
+      // 3. Force Immediate WebGL Context Loss & Dispose Renderer
+      try {
+        renderer.forceContextLoss();
+      } catch (e) {}
       renderer.dispose();
+
+      if (renderer.domElement && renderer.domElement.parentElement) {
+        renderer.domElement.parentElement.removeChild(renderer.domElement);
+      }
+
+      rendererRef.current = null;
+      sceneRef.current = null;
+      controlsRef.current = null;
+      lightRef.current = null;
+      skyRef.current = null;
+      skyDomeRef.current = null;
     };
   }, [isOpen, engine]);
 
   const handleLightChange = (val: number) => {
     setLightIntensity(val);
-    if (lightRef.current) {
-      lightRef.current.intensity = val;
+    updateSolarSystem(sunElevation, sunAzimuth, val);
+  };
+
+  const handleSunElevationChange = (val: number) => {
+    setSunElevation(val);
+    updateSolarSystem(val, sunAzimuth, lightIntensity);
+  };
+
+  const handleSunAzimuthChange = (val: number) => {
+    setSunAzimuth(val);
+    updateSolarSystem(sunElevation, val, lightIntensity);
+  };
+
+  const updateSolarSystem = (elev: number, azim: number, intens: number) => {
+    if (!lightRef.current) return;
+    const sun = new THREE.Vector3();
+    const phi = THREE.MathUtils.degToRad(90 - elev);
+    const theta = THREE.MathUtils.degToRad(azim);
+    sun.setFromSphericalCoords(1, phi, theta);
+
+    const light = lightRef.current;
+    light.position.copy(sun).multiplyScalar(100);
+    light.intensity = intens;
+
+    if (skyDomeRef.current) {
+      skyDomeRef.current.rotation.y = THREE.MathUtils.degToRad(azim);
+    }
+  };
+
+  const handleGroundTerrainChange = (terrain: GroundTerrainType) => {
+    setSelectedGroundTerrain(terrain);
+    if (sceneRef.current) {
+      const baseGroundMesh = sceneRef.current.getObjectByName('WebCAD_Base_Ground_Terrain') as THREE.Mesh;
+      if (baseGroundMesh) {
+        const config = GROUND_TERRAIN_CONFIGS[terrain] || GROUND_TERRAIN_CONFIGS.earth;
+        const newMat = new THREE.MeshStandardMaterial({
+          color: config.color,
+          roughness: config.roughness,
+          metalness: config.metalness,
+          side: THREE.FrontSide
+        });
+        baseGroundMesh.material = newMat;
+
+        if (config.textureType) {
+          const texSrc = generateProceduralTexture(config.textureType);
+          if (texSrc) {
+            applyDynamicTexture(baseGroundMesh, texSrc, { repeatX: 24, repeatY: 24 });
+          }
+        }
+        setStatusNotice(`Terreno do piso alterado para: ${config.label}`);
+        setTimeout(() => setStatusNotice(null), 3000);
+      }
     }
   };
 
@@ -240,18 +453,50 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
         )}
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Light Control Slider */}
-          <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2.5 py-1 rounded" title="Ajustar Luz da Cena">
+          {/* Solar Elevation Control Slider (Hora do Sol) */}
+          <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Elevação Solar / Hora do Dia (5° a 85°)">
             <Sun className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-[10px] text-zinc-400 font-mono">{sunElevation}°</span>
             <input
               type="range"
-              min="0.2"
-              max="2.5"
-              step="0.1"
-              value={lightIntensity}
-              onChange={(e) => handleLightChange(parseFloat(e.target.value))}
+              min="5"
+              max="85"
+              step="1"
+              value={sunElevation}
+              onChange={(e) => handleSunElevationChange(parseFloat(e.target.value))}
               className="w-16 accent-amber-400 cursor-pointer"
             />
+          </div>
+
+          {/* Solar Azimuth Control Slider (Orientação Solar) */}
+          <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Orientação Solar / Azimute (0° a 360°)">
+            <Compass className="w-3.5 h-3.5 text-purple-400" />
+            <span className="text-[10px] text-zinc-400 font-mono">{sunAzimuth}°</span>
+            <input
+              type="range"
+              min="0"
+              max="360"
+              step="5"
+              value={sunAzimuth}
+              onChange={(e) => handleSunAzimuthChange(parseFloat(e.target.value))}
+              className="w-16 accent-purple-400 cursor-pointer"
+            />
+          </div>
+
+          {/* Ground Terrain Material Selector */}
+          <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Alternar Material do Terreno / Piso Base">
+            <Mountain className="w-3.5 h-3.5 text-emerald-400" />
+            <select
+              value={selectedGroundTerrain}
+              onChange={(e) => handleGroundTerrainChange(e.target.value as any)}
+              className="bg-transparent text-zinc-200 text-xs focus:outline-none cursor-pointer font-medium"
+            >
+              {Object.entries(GROUND_TERRAIN_CONFIGS).map(([key, config]) => (
+                <option key={key} value={key} className="bg-zinc-900">
+                  {config.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* 1. Import External 3D GLB/GLTF Button */}

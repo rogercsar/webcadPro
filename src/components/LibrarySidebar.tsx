@@ -34,6 +34,10 @@ import {
   Plus,
   Package,
   Trash2,
+  Car,
+  Truck,
+  Bike,
+  Mountain,
   LucideIcon
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
@@ -97,6 +101,31 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   // Base built-in categories definitions
   const categories: LibraryCategory[] = useMemo(() => {
     const baseCats: LibraryCategory[] = [
+      {
+        id: 'terrenos',
+        title: 'Terrenos & Chão Base',
+        icon: Mountain,
+        items: [
+          { id: 'TERRAIN_GRASS', label: 'Terreno: Grama / Jardim', icon: Mountain, color: 'text-emerald-400' },
+          { id: 'TERRAIN_EARTH', label: 'Terreno: Terra / Solo', icon: Mountain, color: 'text-amber-600' },
+          { id: 'TERRAIN_CONCRETE', label: 'Terreno: Cimento / Calçada', icon: Mountain, color: 'text-zinc-300' },
+          { id: 'TERRAIN_ASPHALT', label: 'Terreno: Asfalto / Vaga', icon: Mountain, color: 'text-zinc-500' },
+          { id: 'TERRAIN_TILES', label: 'Terreno: Piso Cerâmico', icon: Grid, color: 'text-cyan-400' },
+          { id: 'TERRAIN_WOOD', label: 'Terreno: Deck Madeira', icon: Grid, color: 'text-amber-500' }
+        ]
+      },
+      {
+        id: 'veiculos',
+        title: 'Veículos & Garagem',
+        icon: Car,
+        items: [
+          { id: 'CAR_SEDAN', label: 'Carro Sedã (4.5m)', icon: Car, color: 'text-cyan-400' },
+          { id: 'CAR_SUV', label: 'Carro SUV (4.8m)', icon: Car, color: 'text-indigo-400' },
+          { id: 'MOTORCYCLE', label: 'Motocicleta (2.0m)', icon: Bike, color: 'text-amber-400' },
+          { id: 'PICKUP_TRUCK', label: 'Camionete (5.2m)', icon: Truck, color: 'text-emerald-400' },
+          { id: 'BICYCLE', label: 'Bicicleta (1.8m)', icon: Bike, color: 'text-pink-400' }
+        ]
+      },
       {
         id: 'estruturas',
         title: 'Estruturas & Edificações',

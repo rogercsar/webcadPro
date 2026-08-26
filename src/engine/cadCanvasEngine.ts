@@ -1140,7 +1140,12 @@ export class CadCanvasEngine {
         'SWITCH',
         'SOCKET',
         'TREE',
-        'FLOWER'
+        'FLOWER',
+        'CAR_SEDAN',
+        'CAR_SUV',
+        'MOTORCYCLE',
+        'PICKUP_TRUCK',
+        'BICYCLE'
       ].includes(this.state.currentTool)
     ) {
       const itemType = (this.state.currentTool === 'SWITCH' || this.state.currentTool === 'SOCKET'
