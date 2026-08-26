@@ -257,20 +257,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {/* Hero Section */}
         <header className="flex flex-col items-center text-center mt-8 mb-20 max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/80 border border-cyan-800/80 text-cyan-300 text-xs mb-6">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Novo: Suporte a Paredes Curvas & Vidro Físico 3D</span>
-          </div>
-
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white leading-tight mb-6">
-            Crie projetos 2D e BIM em segundos <br />
+            Projetos 2D e 3D direto <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-indigo-400 to-emerald-400">
-              direto no seu navegador.
+              no seu navegador.
             </span>
           </h1>
 
           <p className="text-zinc-300 text-sm sm:text-base leading-relaxed mb-8 max-w-2xl">
-            A plataforma WebCAD desenvolvida sob medida para arquitetos, engenheiros, designers e desenvolvedores 3D. Crie plantas inteligentes com suporte a BIM, exporte arquivos <span className="text-cyan-400 font-medium">GLB com metadados para Unity/Unreal</span> ou arquivos <span className="text-emerald-400 font-medium">DXF para AutoCAD</span> — sem instalar nada.
+            Esqueça softwares pesados. Crie plantas inteligentes, visualize em 3D e exporte para <span className="text-cyan-400 font-medium">Unity/Unreal (GLB)</span> ou <span className="text-emerald-400 font-medium">AutoCAD (DXF)</span> em segundos — sem instalações.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
@@ -278,14 +273,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={onEnterEditor}
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-bold text-sm rounded-lg shadow-xl shadow-cyan-950/50 transition-all transform hover:-translate-y-0.5"
             >
-              <span>Experimentar Editor Grátis</span>
+              <span>Testar Grátis Agora</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
-              onClick={onOpenRegister}
+              onClick={() => {
+                const el = document.getElementById('features');
+                el?.scrollIntoView({ behavior: 'smooth' });
+              }}
               className="w-full sm:w-auto px-6 py-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 font-semibold text-sm rounded-lg transition-colors"
             >
-              Ver Demonstração de Recursos
+              Ver Recursos
             </button>
           </div>
         </header>
