@@ -1,0 +1,696 @@
+import * as THREE from 'three';
+import { WallChain, HostedObject, FloorPolygon, ItemObject, WireOrPipe, BimMetadata, Point2D } from '../lib/types';
+
+export const WALL_H = 2.8;
+
+// Create material library
+export function createMaterialLibrary() {
+  return {
+    whiteWall: new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.8 }),
+    floorWood: new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.6 }),
+    floorTile: new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.3 }),
+    floorConcrete: new THREE.MeshStandardMaterial({ color: 0x7f8c8d, roughness: 0.9 }),
+    floorMarble: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.1, metalness: 0.1 }),
+    floorGrass: new THREE.MeshStandardMaterial({ color: 0x27ae60, roughness: 0.9 }),
+
+    // Furniture materials
+    ceramic: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.1 }),
+    ceramicDark: new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.8 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 }),
+    woodLight: new THREE.MeshStandardMaterial({ color: 0xdeb887, roughness: 0.7 }),
+    fabricGrey: new THREE.MeshStandardMaterial({ color: 0x708090, roughness: 1.0 }),
+    fabricDark: new THREE.MeshStandardMaterial({ color: 0x34495e, roughness: 1.0 }),
+    mattress: new THREE.MeshStandardMaterial({ color: 0xfffff0, roughness: 0.9 }),
+    chrome: new THREE.MeshStandardMaterial({ color: 0xbdc3c7, roughness: 0.1, metalness: 0.9 }),
+    water: new THREE.MeshPhysicalMaterial({
+      color: 0x3498db,
+      transmission: 0.9,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.8
+    }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: 0xe0f7fa,
+      metalness: 0.1,
+      roughness: 0.05,
+      transmission: 0.96,
+      ior: 1.52,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false
+    }),
+
+    // Vegetation Materials
+    trunkWood: new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.9 }),
+    foliageGreen: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.7 }),
+    foliageLightGreen: new THREE.MeshStandardMaterial({ color: 0x66bb6a, roughness: 0.7 }),
+    flowerPetal: new THREE.MeshStandardMaterial({ color: 0xe91e63, roughness: 0.5 }),
+    flowerCenter: new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.5 }),
+    potTerracotta: new THREE.MeshStandardMaterial({ color: 0xd84315, roughness: 0.8 }),
+
+    // MEP Materials
+    wire: new THREE.MeshStandardMaterial({ color: 0xf1c40f, roughness: 0.5 }),
+    pipe: new THREE.MeshStandardMaterial({ color: 0x3498db, roughness: 0.5 })
+  };
+}
+
+/**
+ * Creates 3D Low-Poly Mesh representation for Vegetation entities (TREE, FLOWER).
+ */
+export function buildVegetationMesh(
+  item: ItemObject,
+  mats: ReturnType<typeof createMaterialLibrary>
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `Vegetation_${item.type}_${item.id}`;
+
+  if (item.type === 'TREE') {
+    // 1. Trunk
+    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1.8, 8);
+    const trunkMesh = new THREE.Mesh(trunkGeo, mats.trunkWood);
+    trunkMesh.position.y = 0.9;
+    trunkMesh.castShadow = true;
+    group.add(trunkMesh);
+
+    // 2. Layered Foliage
+    const foliageGeo1 = new THREE.ConeGeometry(1.2, 1.8, 8);
+    const foliageMesh1 = new THREE.Mesh(foliageGeo1, mats.foliageGreen);
+    foliageMesh1.position.y = 2.2;
+    foliageMesh1.castShadow = true;
+    group.add(foliageMesh1);
+
+    const foliageGeo2 = new THREE.ConeGeometry(0.9, 1.4, 8);
+    const foliageMesh2 = new THREE.Mesh(foliageGeo2, mats.foliageLightGreen);
+    foliageMesh2.position.y = 2.9;
+    foliageMesh2.castShadow = true;
+    group.add(foliageMesh2);
+  } else if (item.type === 'FLOWER') {
+    // 1. Terracotta Pot
+    const potGeo = new THREE.CylinderGeometry(0.25, 0.18, 0.4, 12);
+    const potMesh = new THREE.Mesh(potGeo, mats.potTerracotta);
+    potMesh.position.y = 0.2;
+    potMesh.castShadow = true;
+    group.add(potMesh);
+
+    // 2. Soil
+    const soilGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.05, 12);
+    const soilMesh = new THREE.Mesh(soilGeo, mats.woodDark);
+    soilMesh.position.y = 0.4;
+    group.add(soilMesh);
+
+    // 3. Flower Petals
+    const flowerGeo = new THREE.SphereGeometry(0.25, 8, 8);
+    const f1 = new THREE.Mesh(flowerGeo, mats.flowerPetal);
+    f1.position.set(0, 0.65, 0);
+    group.add(f1);
+
+    const f2 = new THREE.Mesh(flowerGeo, mats.foliageGreen);
+    f2.position.set(-0.15, 0.55, 0.1);
+    group.add(f2);
+  }
+
+  group.position.set(item.x, 0, -item.y);
+  group.rotation.y = (item.rotation || 0) * (Math.PI / 180);
+
+  const bimMetadata: BimMetadata = {
+    bimType: 'IfcGeographicElement',
+    category: 'Vegetation',
+    assetType: item.type,
+    material: item.type === 'TREE' ? 'Pine / Oak Wood' : 'Flower Pot',
+    cost: item.type === 'TREE' ? 150 : 35,
+    ...(item.bimData || {})
+  };
+
+  group.userData = bimMetadata;
+  group.traverse((child) => {
+    child.userData = { ...bimMetadata };
+  });
+
+  return group;
+}
+
+/**
+ * Creates 3D Mesh representation for Furniture, Sanitary, Door & Window items.
+ */
+export function buildFurnitureMesh(
+  item: ItemObject,
+  mats: ReturnType<typeof createMaterialLibrary>
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `Furniture_${item.type}_${item.id}`;
+
+  if (item.type === 'DOOR') {
+    // 3D Door Frame & Hinged Leaf
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 0.1), mats.woodDark);
+    frameL.position.set(-0.45, 1.05, 0);
+    group.add(frameL);
+
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 0.1), mats.woodDark);
+    frameR.position.set(0.45, 1.05, 0);
+    group.add(frameR);
+
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.06, 0.1), mats.woodDark);
+    frameT.position.set(0, 2.1, 0);
+    group.add(frameT);
+
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.05, 0.04), mats.woodLight);
+    leaf.position.set(0.44, 1.025, 0.2);
+    leaf.rotation.y = 0.6; // Open angle
+    group.add(leaf);
+  } else if (item.type === 'WINDOW' || item.type === 'WINDOW_DOUBLE' || item.type === 'WINDOW_LARGE') {
+    const wWidth = item.type === 'WINDOW_LARGE' ? 2.0 : item.type === 'WINDOW_DOUBLE' ? 1.5 : 1.2;
+    const wHeight = item.type === 'WINDOW_LARGE' ? 1.8 : 1.2;
+    const posY = item.type === 'WINDOW_LARGE' ? 1.1 : 1.45;
+    const frameThick = 0.05;
+    const frameDepth = 0.12;
+
+    // 1. Hollow Outer Frame (Left, Right, Top, Bottom)
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(frameThick, wHeight, frameDepth), mats.woodDark);
+    frameL.position.set(-wWidth / 2 + frameThick / 2, posY, 0);
+    frameL.castShadow = true;
+    group.add(frameL);
+
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(frameThick, wHeight, frameDepth), mats.woodDark);
+    frameR.position.set(wWidth / 2 - frameThick / 2, posY, 0);
+    frameR.castShadow = true;
+    group.add(frameR);
+
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(wWidth, frameThick, frameDepth), mats.woodDark);
+    frameT.position.set(0, posY + wHeight / 2 - frameThick / 2, 0);
+    frameT.castShadow = true;
+    group.add(frameT);
+
+    const frameB = new THREE.Mesh(new THREE.BoxGeometry(wWidth, frameThick, frameDepth), mats.woodDark);
+    frameB.position.set(0, posY - wHeight / 2 + frameThick / 2, 0);
+    frameB.castShadow = true;
+    group.add(frameB);
+
+    // 2. Physical Glass Pane(s)
+    const glassW = wWidth - frameThick * 2;
+    const glassH = wHeight - frameThick * 2;
+
+    if (item.type === 'WINDOW_DOUBLE') {
+      const paneW = glassW / 2 - 0.01;
+      const glassMesh1 = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.015), mats.glass);
+      glassMesh1.position.set(-paneW / 2 - 0.005, posY, 0);
+      group.add(glassMesh1);
+
+      const glassMesh2 = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.015), mats.glass);
+      glassMesh2.position.set(paneW / 2 + 0.005, posY, 0);
+      group.add(glassMesh2);
+
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.03, glassH, frameDepth * 0.8), mats.chrome);
+      mullion.position.set(0, posY, 0);
+      group.add(mullion);
+    } else {
+      const glassMesh = new THREE.Mesh(new THREE.BoxGeometry(glassW, glassH, 0.015), mats.glass);
+      glassMesh.position.set(0, posY, 0);
+      group.add(glassMesh);
+    }
+  } else if (item.type === 'BED') {
+    // Bed frame
+    const frameGeo = new THREE.BoxGeometry(1.6, 0.3, 2.0);
+    const frameMesh = new THREE.Mesh(frameGeo, mats.woodDark);
+    frameMesh.position.set(0, 0.15, 0);
+    group.add(frameMesh);
+
+    // Mattress
+    const matGeo = new THREE.BoxGeometry(1.5, 0.25, 1.9);
+    const matMesh = new THREE.Mesh(matGeo, mats.mattress);
+    matMesh.position.set(0, 0.4, 0);
+    group.add(matMesh);
+
+    // Headboard
+    const headGeo = new THREE.BoxGeometry(1.6, 0.9, 0.1);
+    const headMesh = new THREE.Mesh(headGeo, mats.woodDark);
+    headMesh.position.set(0, 0.45, -0.95);
+    group.add(headMesh);
+
+    // Pillows
+    const pillowGeo = new THREE.BoxGeometry(0.6, 0.12, 0.4);
+    const p1 = new THREE.Mesh(pillowGeo, mats.fabricGrey);
+    p1.position.set(-0.35, 0.55, -0.65);
+    group.add(p1);
+
+    const p2 = new THREE.Mesh(pillowGeo, mats.fabricGrey);
+    p2.position.set(0.35, 0.55, -0.65);
+    group.add(p2);
+  } else if (item.type === 'SOFA') {
+    // Base seat
+    const baseGeo = new THREE.BoxGeometry(2.0, 0.3, 0.9);
+    const baseMesh = new THREE.Mesh(baseGeo, mats.fabricDark);
+    baseMesh.position.set(0, 0.15, 0);
+    group.add(baseMesh);
+
+    // Backrest
+    const backGeo = new THREE.BoxGeometry(2.0, 0.5, 0.25);
+    const backMesh = new THREE.Mesh(backGeo, mats.fabricDark);
+    backMesh.position.set(0, 0.45, -0.325);
+    group.add(backMesh);
+
+    // Armrests
+    const armGeo = new THREE.BoxGeometry(0.25, 0.45, 0.9);
+    const armL = new THREE.Mesh(armGeo, mats.fabricDark);
+    armL.position.set(-0.875, 0.375, 0);
+    group.add(armL);
+    const armR = new THREE.Mesh(armGeo, mats.fabricDark);
+    armR.position.set(0.875, 0.375, 0);
+    group.add(armR);
+  } else if (item.type === 'TABLE') {
+    // Top
+    const topGeo = new THREE.CylinderGeometry(0.65, 0.65, 0.04, 32);
+    const topMesh = new THREE.Mesh(topGeo, mats.glass);
+    topMesh.position.set(0, 0.75, 0);
+    group.add(topMesh);
+
+    // 4 Chrome Legs
+    const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.73, 16);
+    const pos = [
+      [-0.35, 0.365, -0.35],
+      [0.35, 0.365, -0.35],
+      [-0.35, 0.365, 0.35],
+      [0.35, 0.365, 0.35]
+    ];
+    pos.forEach(([lx, ly, lz]) => {
+      const leg = new THREE.Mesh(legGeo, mats.chrome);
+      leg.position.set(lx, ly, lz);
+      group.add(leg);
+    });
+  } else if (item.type === 'TOILET') {
+    // Ceramic Bowl
+    const bowlGeo = new THREE.CylinderGeometry(0.2, 0.16, 0.4, 24);
+    const bowlMesh = new THREE.Mesh(bowlGeo, mats.ceramic);
+    bowlMesh.position.set(0, 0.2, 0.1);
+    group.add(bowlMesh);
+
+    // Water
+    const waterGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.02, 16);
+    const waterMesh = new THREE.Mesh(waterGeo, mats.water);
+    waterMesh.position.set(0, 0.38, 0.1);
+    group.add(waterMesh);
+
+    // Tank
+    const tankGeo = new THREE.BoxGeometry(0.42, 0.48, 0.22);
+    const tankMesh = new THREE.Mesh(tankGeo, mats.ceramic);
+    tankMesh.position.set(0, 0.45, -0.2);
+    group.add(tankMesh);
+  } else if (item.type === 'SHOWER') {
+    // Glass enclosure box
+    const glassGeoL = new THREE.BoxGeometry(0.02, 2.0, 0.9);
+    const glassL = new THREE.Mesh(glassGeoL, mats.glass);
+    glassL.position.set(-0.45, 1.0, 0);
+    group.add(glassL);
+
+    const glassGeoF = new THREE.BoxGeometry(0.9, 2.0, 0.02);
+    const glassF = new THREE.Mesh(glassGeoF, mats.glass);
+    glassF.position.set(0, 1.0, -0.45);
+    group.add(glassF);
+
+    // Chrome Shower Head
+    const headGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.02, 24);
+    const headMesh = new THREE.Mesh(headGeo, mats.chrome);
+    headMesh.position.set(0, 2.0, 0);
+    group.add(headMesh);
+  } else if (item.type === 'STOVE') {
+    // Stove Body
+    const bodyGeo = new THREE.BoxGeometry(0.65, 0.85, 0.65);
+    const bodyMesh = new THREE.Mesh(bodyGeo, mats.ceramic);
+    bodyMesh.position.set(0, 0.425, 0);
+    group.add(bodyMesh);
+
+    // Oven Glass
+    const glassGeo = new THREE.BoxGeometry(0.5, 0.35, 0.02);
+    const glassMesh = new THREE.Mesh(glassGeo, mats.ceramicDark);
+    glassMesh.position.set(0, 0.4, 0.33);
+    group.add(glassMesh);
+
+    // 4 Burners
+    const burnerGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.02, 16);
+    const bPos = [
+      [-0.18, 0.86, -0.18],
+      [0.18, 0.86, -0.18],
+      [-0.18, 0.86, 0.18],
+      [0.18, 0.86, 0.18]
+    ];
+    bPos.forEach(([bx, by, bz]) => {
+      const burner = new THREE.Mesh(burnerGeo, mats.woodDark);
+      burner.position.set(bx, by, bz);
+      group.add(burner);
+    });
+  } else if (item.type === 'FRIDGE') {
+    const fridgeGeo = new THREE.BoxGeometry(0.75, 1.85, 0.75);
+    const fridgeMesh = new THREE.Mesh(fridgeGeo, mats.chrome);
+    fridgeMesh.position.set(0, 0.925, 0);
+    group.add(fridgeMesh);
+
+    // Door handles
+    const handleGeo = new THREE.BoxGeometry(0.03, 0.4, 0.04);
+    const h1 = new THREE.Mesh(handleGeo, mats.ceramicDark);
+    h1.position.set(-0.25, 1.2, 0.39);
+    group.add(h1);
+  } else if (item.type.includes('SINK')) {
+    // Cabinet
+    const cabGeo = new THREE.BoxGeometry(0.9, 0.85, 0.55);
+    const cabMesh = new THREE.Mesh(cabGeo, mats.woodDark);
+    cabMesh.position.set(0, 0.425, 0);
+    group.add(cabMesh);
+
+    // Ceramic Countertop & Basin
+    const topGeo = new THREE.BoxGeometry(0.95, 0.05, 0.6);
+    const topMesh = new THREE.Mesh(topGeo, mats.ceramic);
+    topMesh.position.set(0, 0.875, 0);
+    group.add(topMesh);
+
+    // Faucet
+    const faucetGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.25, 16);
+    const faucetMesh = new THREE.Mesh(faucetGeo, mats.chrome);
+    faucetMesh.position.set(0, 1.0, -0.18);
+    group.add(faucetMesh);
+  } else if (item.type === 'WARDROBE') {
+    const wGeo = new THREE.BoxGeometry(1.8, 2.2, 0.6);
+    const wMesh = new THREE.Mesh(wGeo, mats.woodLight);
+    wMesh.position.set(0, 1.1, 0);
+    group.add(wMesh);
+  } else if (item.type === 'TV') {
+    // Console table
+    const consoleGeo = new THREE.BoxGeometry(1.6, 0.45, 0.45);
+    const consoleMesh = new THREE.Mesh(consoleGeo, mats.woodDark);
+    consoleMesh.position.set(0, 0.225, 0);
+    group.add(consoleMesh);
+
+    // TV Screen
+    const tvGeo = new THREE.BoxGeometry(1.4, 0.8, 0.05);
+    const tvMesh = new THREE.Mesh(tvGeo, mats.ceramicDark);
+    tvMesh.position.set(0, 0.9, 0);
+    group.add(tvMesh);
+  } else if (item.type === 'LAMP') {
+    // Ceiling Lamp Base
+    const lampGeo = new THREE.SphereGeometry(0.12, 16, 16);
+    const lampMesh = new THREE.Mesh(lampGeo, mats.ceramic);
+    lampMesh.position.set(0, WALL_H - 0.1, 0);
+    group.add(lampMesh);
+
+    const light = new THREE.PointLight(0xfffaed, 1.0, 6);
+    light.position.set(0, WALL_H - 0.2, 0);
+    group.add(light);
+  } else {
+    // Generic fallback furniture box
+    const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+    const boxMesh = new THREE.Mesh(boxGeo, mats.woodLight);
+    boxMesh.position.set(0, 0.4, 0);
+    group.add(boxMesh);
+  }
+
+  group.position.set(item.x, 0, -item.y);
+  group.rotation.y = (item.rotation || 0) * (Math.PI / 180);
+
+  const bimMetadata: BimMetadata = {
+    bimType: 'IfcFurnishingElement',
+    itemType: item.type,
+    material: item.bimData?.material || 'Standard',
+    cost: item.bimData?.cost || 300,
+    ...(item.bimData || {})
+  };
+
+  group.userData = bimMetadata;
+  group.traverse((child) => {
+    child.userData = { ...bimMetadata };
+  });
+
+  return group;
+}
+
+/**
+ * Builds full 3D Scene object containing Floor Planes, Miter-Joined Wall Geometries, Furniture, and Vegetation.
+ */
+export function build3DSceneObjects(
+  chains: WallChain[],
+  chainProperties: Record<number, { height: number; thickness: number }>,
+  hostedObjs: HostedObject[],
+  floors: FloorPolygon[],
+  items: ItemObject[],
+  wiresPipes: WireOrPipe[] = []
+): THREE.Group {
+  const rootGroup = new THREE.Group();
+  rootGroup.name = 'WebCAD_Project_Root';
+
+  const mats = createMaterialLibrary();
+
+  // 1. Build Floors (Slabs)
+  floors.forEach((f, idx) => {
+    const w = Math.abs(f.x2 - f.x1);
+    const h = Math.abs(f.y2 - f.y1);
+    const centerX = (f.x1 + f.x2) / 2;
+    const centerY = (f.y1 + f.y2) / 2;
+
+    const floorGeo = new THREE.BoxGeometry(w, 0.1, h);
+    let floorMat = mats.floorWood;
+    if (f.type === 'TILE') floorMat = mats.floorTile;
+    else if (f.type === 'CONCRETE') floorMat = mats.floorConcrete;
+    else if (f.type === 'MARBLE') floorMat = mats.floorMarble;
+    else if (f.type === 'GRASS') floorMat = mats.floorGrass;
+
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.set(centerX, -0.05, -centerY);
+    floorMesh.receiveShadow = true;
+
+    const floorBim: BimMetadata = {
+      bimType: 'IfcSlab',
+      roomName: f.label || `Room ${idx + 1}`,
+      zone: f.zone || 'social',
+      material: f.type,
+      cost: f.bimData?.cost || (f.type === 'TILE' ? 120 : 180),
+      area: w * h
+    };
+
+    floorMesh.userData = floorBim;
+    rootGroup.add(floorMesh);
+  });
+
+  // Helper function to extrude smooth continuous 3D wall ribbons (curved or straight)
+  const createWallRibbonMesh = (
+    p1: Point2D,
+    p2: Point2D,
+    arcCtrl: Point2D | null,
+    thick: number,
+    ta: number,
+    tb: number,
+    yBottom: number,
+    yTop: number,
+    material: THREE.Material
+  ): THREE.Mesh | null => {
+    const hSub = yTop - yBottom;
+    if (hSub <= 0.001 || tb - ta <= 0.0001) return null;
+
+    const numSteps = arcCtrl ? Math.max(8, Math.ceil(36 * (tb - ta))) : 2;
+    const outerPoints: Point2D[] = [];
+    const innerPoints: Point2D[] = [];
+
+    const getPtAndNorm = (t: number) => {
+      let pt: Point2D;
+      let dx: number;
+      let dy: number;
+
+      if (arcCtrl) {
+        pt = {
+          x: (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * arcCtrl.x + t * t * p2.x,
+          y: (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * arcCtrl.y + t * t * p2.y
+        };
+        dx = 2 * (1 - t) * (arcCtrl.x - p1.x) + 2 * t * (p2.x - arcCtrl.x);
+        dy = 2 * (1 - t) * (arcCtrl.y - p1.y) + 2 * t * (p2.y - arcCtrl.y);
+      } else {
+        pt = {
+          x: p1.x + (p2.x - p1.x) * t,
+          y: p1.y + (p2.y - p1.y) * t
+        };
+        dx = p2.x - p1.x;
+        dy = p2.y - p1.y;
+      }
+
+      let len = Math.hypot(dx, dy);
+      if (len < 0.00001) {
+        dx = p2.x - p1.x;
+        dy = p2.y - p1.y;
+        len = Math.hypot(dx, dy) || 1;
+      }
+      const nx = -dy / len;
+      const ny = dx / len;
+      return { pt, nx, ny };
+    };
+
+    for (let k = 0; k <= numSteps; k++) {
+      const t = ta + (tb - ta) * (k / numSteps);
+      const { pt, nx, ny } = getPtAndNorm(t);
+      outerPoints.push({
+        x: pt.x + (thick / 2) * nx,
+        y: pt.y + (thick / 2) * ny
+      });
+      innerPoints.push({
+        x: pt.x - (thick / 2) * nx,
+        y: pt.y - (thick / 2) * ny
+      });
+    }
+
+    const shape = new THREE.Shape();
+    shape.moveTo(outerPoints[0].x, outerPoints[0].y);
+    for (let k = 1; k < outerPoints.length; k++) {
+      shape.lineTo(outerPoints[k].x, outerPoints[k].y);
+    }
+    for (let k = innerPoints.length - 1; k >= 0; k--) {
+      shape.lineTo(innerPoints[k].x, innerPoints[k].y);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: hSub, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    if (yBottom !== 0) {
+      geo.translate(0, yBottom, 0);
+    }
+
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  // 2. Build Wall Chains with Solid Corner Joins & Smooth Continuous Curved Geometry
+  chains.forEach((chain, cIdx) => {
+    if (chain.length < 2) return;
+    const props = chainProperties[cIdx] || { height: WALL_H, thickness: 0.2 };
+    const height = props.height || WALL_H;
+    const thick = props.thickness || 0.2;
+
+    for (let i = 0; i < chain.length - 1; i++) {
+      const p1 = chain[i];
+      const p2 = chain[i + 1];
+      const arcCtrl = (p2 as any).arcControl || null;
+
+      const segHosts = hostedObjs
+        .filter((o) => o.chainIdx === cIdx && o.segmentIdx === i)
+        .sort((a, b) => a.t - b.t);
+
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const chordLen = Math.hypot(dx, dy);
+
+      if (segHosts.length === 0) {
+        // Full wall segment with no openings
+        const wallMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, 0, 1, 0, height, mats.whiteWall);
+        if (wallMesh) rootGroup.add(wallMesh);
+      } else {
+        // Wall segment with hosted openings (doors, windows)
+        let currT = 0;
+        segHosts.forEach((host) => {
+          const hostW = host.type === 'DOOR' ? 0.9 : host.type === 'WINDOW' ? 1.2 : 0.0;
+          const tW = chordLen > 0 ? hostW / chordLen : 0.1;
+          const tStart = Math.max(0, host.t - tW / 2);
+          const tEnd = Math.min(1, host.t + tW / 2);
+
+          // Solid wall section before opening
+          if (tStart > currT) {
+            const solidMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, tStart, 0, height, mats.whiteWall);
+            if (solidMesh) rootGroup.add(solidMesh);
+          }
+
+          // Wall section at opening (header wall above, sill wall below for window)
+          const headH = host.type === 'DOOR' ? 2.1 : host.type === 'WINDOW' ? 2.1 : 0;
+          if (headH < height) {
+            const headMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, headH, height, mats.whiteWall);
+            if (headMesh) rootGroup.add(headMesh);
+          }
+          if (host.type === 'WINDOW') {
+            const sillMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, 0, 1.0, mats.whiteWall);
+            if (sillMesh) rootGroup.add(sillMesh);
+          }
+
+          currT = Math.max(currT, tEnd);
+        });
+
+        // Solid wall section after last opening
+        if (currT < 1) {
+          const endMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, 1, 0, height, mats.whiteWall);
+          if (endMesh) rootGroup.add(endMesh);
+        }
+      }
+    }
+
+    // Corner pillar joins quina-com-quina
+    chain.forEach((pt) => {
+      const pillarGeo = new THREE.CylinderGeometry(thick / 2, thick / 2, height, 16);
+      const pillarMesh = new THREE.Mesh(pillarGeo, mats.whiteWall);
+      pillarMesh.position.set(pt.x, height / 2, -pt.y);
+      pillarMesh.castShadow = true;
+      pillarMesh.receiveShadow = true;
+      rootGroup.add(pillarMesh);
+    });
+  });
+
+  // 3. Build MEP Wires and Pipes
+  wiresPipes.forEach((wp) => {
+    if (wp.points.length < 2) return;
+    const mat = wp.kind === 'WIRE' ? mats.wire : mats.pipe;
+    const r = wp.kind === 'WIRE' ? 0.02 : 0.04;
+
+    for (let i = 0; i < wp.points.length - 1; i++) {
+      const p1 = wp.points[i];
+      const p2 = wp.points[i + 1];
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+
+      const segGeo = new THREE.CylinderGeometry(r, r, len, 12);
+      const segMesh = new THREE.Mesh(segGeo, mat);
+      segMesh.position.set((p1.x + p2.x) / 2, wp.kind === 'WIRE' ? 2.4 : 0.5, -(p1.y + p2.y) / 2);
+      segMesh.rotation.z = Math.atan2(dx, dy);
+      rootGroup.add(segMesh);
+    }
+  });
+
+  // 4. Build Furniture, Doors, Windows & Vegetation Items
+  items.forEach((it) => {
+    if (it.type === 'TREE' || it.type === 'FLOWER') {
+      const vegMesh = buildVegetationMesh(it, mats);
+      rootGroup.add(vegMesh);
+    } else {
+      const furnMesh = buildFurnitureMesh(it, mats);
+      rootGroup.add(furnMesh);
+    }
+  });
+
+  // 5. Build Hosted Objects (Doors, Windows, Arches, Outlets) on Walls
+  hostedObjs.forEach((host) => {
+    const chain = chains[host.chainIdx];
+    if (!chain || !chain[host.segmentIdx] || !chain[host.segmentIdx + 1]) return;
+    const p1 = chain[host.segmentIdx];
+    const p2 = chain[host.segmentIdx + 1];
+
+    let hx = p1.x + (p2.x - p1.x) * host.t;
+    let hy = p1.y + (p2.y - p1.y) * host.t;
+    let wallAngle = Math.atan2(-(p2.y - p1.y), p2.x - p1.x);
+
+    if ((p2 as any).arcControl) {
+      const ctrl = (p2 as any).arcControl;
+      const t = host.t;
+      hx = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * ctrl.x + t * t * p2.x;
+      hy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * ctrl.y + t * t * p2.y;
+      const dx = 2 * (1 - t) * (ctrl.x - p1.x) + 2 * t * (p2.x - ctrl.x);
+      const dy = 2 * (1 - t) * (ctrl.y - p1.y) + 2 * t * (p2.y - ctrl.y);
+      wallAngle = Math.atan2(-dy, dx);
+    }
+
+    const hostItem: ItemObject = {
+      id: host.id,
+      type: host.type as ItemObject['type'],
+      x: hx,
+      y: hy,
+      rotation: wallAngle * (180 / Math.PI),
+      bimData: host.bimData
+    };
+
+    const hostMesh = buildFurnitureMesh(hostItem, mats);
+    rootGroup.add(hostMesh);
+  });
+
+  return rootGroup;
+}

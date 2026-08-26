@@ -1,0 +1,1723 @@
+import {
+  ToolType,
+  WallChain,
+  HostedObject,
+  FloorPolygon,
+  ItemObject,
+  WireOrPipe,
+  Point2D,
+  FloorType,
+  Layer
+} from '../lib/types';
+
+export interface TextObject {
+  id: string;
+  x: number;
+  y: number;
+  label: string;
+  layerId?: string;
+}
+
+export interface RoofPolygon {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  pitch: number;
+  layerId?: string;
+}
+
+export interface CanvasState {
+  currentTool: ToolType;
+  gridVisible: boolean;
+  dimsVisible: boolean;
+  snapToGrid: boolean;
+  isLibraryVisible: boolean;
+  isLayerPanelVisible: boolean;
+  activeLayerId: string;
+  gridSize: number; // 0.5 meters
+  zoom: number; // scale factor
+  pan: Point2D;
+  selectedItemIndex: number;
+  selectedChainIndex: number;
+  selectedFloorIndex: number;
+  selectedTextIndex: number;
+  selectedHostedIndex: number;
+  selectedItemIndices: number[];
+  selectedChainIndices: number[];
+  selectedTextIndices: number[];
+  clipboardItem?: ItemObject;
+  history: Array<{
+    chains: WallChain[];
+    chainProperties: Record<number, { height: number; thickness: number }>;
+    hostedObjs: HostedObject[];
+    floors: FloorPolygon[];
+    items: ItemObject[];
+    wiresPipes: WireOrPipe[];
+    texts: TextObject[];
+    roofs: RoofPolygon[];
+    layers: Layer[];
+  }>;
+  historyIndex: number;
+}
+
+export class CadCanvasEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+
+  public chains: WallChain[] = [];
+  public chainProperties: Record<number, { height: number; thickness: number }> = {};
+  public hostedObjs: HostedObject[] = [];
+  public floors: FloorPolygon[] = [];
+  public items: ItemObject[] = [];
+  public wiresPipes: WireOrPipe[] = [];
+  public texts: TextObject[] = [];
+  public roofs: RoofPolygon[] = [];
+
+  public layers: Layer[] = [
+    { id: 'layer-alvenaria', name: 'Alvenaria', visible: true, locked: false, color: '#e4e4e7' },
+    { id: 'layer-mobiliario', name: 'Mobiliário', visible: true, locked: false, color: '#06b6d4' },
+    { id: 'layer-texto', name: 'Texto', visible: true, locked: false, color: '#38bdf8' },
+    { id: 'layer-cotas', name: 'Cotas', visible: true, locked: false, color: '#f59e0b' },
+    { id: 'layer-eletrica', name: 'Elétrica', visible: true, locked: false, color: '#eab308' },
+    { id: 'layer-hidraulica', name: 'Hidráulica', visible: true, locked: false, color: '#3b82f6' },
+    { id: 'layer-vegetacao', name: 'Vegetação', visible: true, locked: false, color: '#22c55e' }
+  ];
+
+  public state: CanvasState = {
+    currentTool: 'SELECT',
+    gridVisible: true,
+    dimsVisible: true,
+    snapToGrid: true,
+    isLibraryVisible: true,
+    isLayerPanelVisible: false,
+    activeLayerId: 'layer-alvenaria',
+    gridSize: 0.5,
+    zoom: 40,
+    pan: { x: 400, y: 300 },
+    selectedItemIndex: -1,
+    selectedChainIndex: -1,
+    selectedFloorIndex: -1,
+    selectedTextIndex: -1,
+    selectedHostedIndex: -1,
+    selectedItemIndices: [],
+    selectedChainIndices: [],
+    selectedTextIndices: [],
+    history: [],
+    historyIndex: -1
+  };
+
+  private currentDrawingPoints: Point2D[] = [];
+  private mouseWorldPos: Point2D = { x: 0, y: 0 };
+  private isPanning = false;
+  private isDraggingItem = false;
+  private isDraggingText = false;
+  private isSelectingBox = false;
+  private selectionBoxStart: Point2D | null = null;
+  private selectionBoxEnd: Point2D | null = null;
+
+  private dragOffset: Point2D = { x: 0, y: 0 };
+  private lastMousePos: Point2D = { x: 0, y: 0 };
+  private activeWireOrPipePoints: Point2D[] = [];
+  private rulerPoints: Point2D[] = [];
+
+  // AutoCAD Grip Anchor Dragging
+  private isDraggingGrip = false;
+  private draggedGripChainIdx = -1;
+  private draggedGripPtIdx = -1;
+
+  // Arc Control Curve Dragging
+  private isDraggingArcControl = false;
+  private draggedArcChainIdx = -1;
+  private draggedArcPtIdx = -1;
+
+  // Custom Dialog Callbacks
+  public onPromptRequest?: (title: string, message: string, defaultVal: string, cb: (val: string) => void) => void;
+  public onAlertRequest?: (title: string, message: string) => void;
+  private onStateChangeCallback?: () => void;
+
+  constructor(canvas: HTMLCanvasElement, onStateChange?: () => void) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    this.onStateChangeCallback = onStateChange;
+
+    this.saveStateToHistory();
+    this.render();
+  }
+
+  public setTool(tool: ToolType) {
+    this.state.currentTool = tool;
+    this.currentDrawingPoints = [];
+    this.activeWireOrPipePoints = [];
+    this.rulerPoints = [];
+    this.isSelectingBox = false;
+    this.notifyStateChange();
+    this.render();
+  }
+
+  public cancelCurrentTool() {
+    this.state.currentTool = 'SELECT';
+    this.currentDrawingPoints = [];
+    this.activeWireOrPipePoints = [];
+    this.rulerPoints = [];
+    this.isSelectingBox = false;
+    this.notifyStateChange();
+    this.render();
+  }
+
+  public toggleLibraryVisibility() {
+    this.state.isLibraryVisible = !this.state.isLibraryVisible;
+    this.notifyStateChange();
+  }
+
+  public toggleLayerPanelVisibility() {
+    this.state.isLayerPanelVisible = !this.state.isLayerPanelVisible;
+    this.notifyStateChange();
+  }
+
+  public toggleLayerVisibility(layerId: string) {
+    const layer = this.layers.find((l) => l.id === layerId);
+    if (layer) {
+      layer.visible = !layer.visible;
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public toggleLayerLock(layerId: string) {
+    const layer = this.layers.find((l) => l.id === layerId);
+    if (layer) {
+      layer.locked = !layer.locked;
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public setLayerColor(layerId: string, color: string) {
+    const layer = this.layers.find((l) => l.id === layerId);
+    if (layer) {
+      layer.color = color;
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public addLayer(name?: string) {
+    const newId = `layer-${Date.now()}`;
+    this.layers.push({
+      id: newId,
+      name: name || `Camada ${this.layers.length + 1}`,
+      visible: true,
+      locked: false,
+      color: '#06b6d4'
+    });
+    this.state.activeLayerId = newId;
+    this.notifyStateChange();
+    this.render();
+  }
+
+  public toggleOption(opt: 'grid' | 'dims') {
+    if (opt === 'grid') this.state.gridVisible = !this.state.gridVisible;
+    if (opt === 'dims') this.state.dimsVisible = !this.state.dimsVisible;
+    this.notifyStateChange();
+    this.render();
+  }
+
+  public isLayerLocked(layerId?: string): boolean {
+    if (!layerId) return false;
+    const l = this.layers.find((ly) => ly.id === layerId);
+    return l ? l.locked : false;
+  }
+
+  public rotateSelection() {
+    let rotated = false;
+    if (this.state.selectedItemIndices.length > 0) {
+      this.state.selectedItemIndices.forEach((idx) => {
+        const item = this.items[idx];
+        if (item && !this.isLayerLocked(item.layerId || 'layer-mobiliario')) {
+          item.rotation = ((item.rotation || 0) + 90) % 360;
+          rotated = true;
+        }
+      });
+    } else if (this.state.selectedItemIndex !== -1 && this.items[this.state.selectedItemIndex]) {
+      const item = this.items[this.state.selectedItemIndex];
+      if (!this.isLayerLocked(item.layerId || 'layer-mobiliario')) {
+        item.rotation = ((item.rotation || 0) + 90) % 360;
+        rotated = true;
+      }
+    } else if (this.state.selectedHostedIndex !== -1 && this.hostedObjs[this.state.selectedHostedIndex]) {
+      const h = this.hostedObjs[this.state.selectedHostedIndex];
+      const parentChain = this.chains[h.chainIdx];
+      const isParentLocked = parentChain && this.isLayerLocked((parentChain as any).layerId || 'layer-alvenaria');
+      if (!this.isLayerLocked(h.bimData?.layerId || 'layer-alvenaria') && !isParentLocked) {
+        h.rotation = ((h.rotation || 0) + 90) % 360;
+        rotated = true;
+      }
+    }
+    if (rotated) {
+      this.saveStateToHistory();
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public deleteSelection() {
+    let deletedCount = 0;
+    if (this.state.selectedItemIndices.length > 0) {
+      const remaining = this.items.filter((item, idx) => {
+        if (!this.state.selectedItemIndices.includes(idx)) return true;
+        if (this.isLayerLocked(item.layerId || 'layer-mobiliario')) return true;
+        return false;
+      });
+      if (remaining.length !== this.items.length) {
+        this.items = remaining;
+        this.state.selectedItemIndices = [];
+        this.state.selectedItemIndex = -1;
+        deletedCount++;
+      }
+    }
+    if (this.state.selectedTextIndices.length > 0) {
+      const remaining = this.texts.filter((t, idx) => {
+        if (!this.state.selectedTextIndices.includes(idx)) return true;
+        if (this.isLayerLocked(t.layerId || 'layer-texto')) return true;
+        return false;
+      });
+      if (remaining.length !== this.texts.length) {
+        this.texts = remaining;
+        this.state.selectedTextIndices = [];
+        this.state.selectedTextIndex = -1;
+        deletedCount++;
+      }
+    }
+    if (this.state.selectedChainIndices.length > 0) {
+      const remaining = this.chains.filter((ch, idx) => {
+        if (!this.state.selectedChainIndices.includes(idx)) return true;
+        if (this.isLayerLocked((ch as any).layerId || 'layer-alvenaria')) return true;
+        return false;
+      });
+      if (remaining.length !== this.chains.length) {
+        this.chains = remaining;
+        this.state.selectedChainIndices = [];
+        this.state.selectedChainIndex = -1;
+        deletedCount++;
+      }
+    }
+
+    if (deletedCount === 0) {
+      if (this.state.selectedItemIndex !== -1) {
+        const item = this.items[this.state.selectedItemIndex];
+        if (item && !this.isLayerLocked(item.layerId || 'layer-mobiliario')) {
+          this.items.splice(this.state.selectedItemIndex, 1);
+          this.state.selectedItemIndex = -1;
+        }
+      } else if (this.state.selectedHostedIndex !== -1) {
+        const h = this.hostedObjs[this.state.selectedHostedIndex];
+        const parentChain = h ? this.chains[h.chainIdx] : null;
+        const isParentLocked = parentChain && this.isLayerLocked((parentChain as any).layerId || 'layer-alvenaria');
+        if (h && !this.isLayerLocked(h.bimData?.layerId || 'layer-alvenaria') && !isParentLocked) {
+          this.hostedObjs.splice(this.state.selectedHostedIndex, 1);
+          this.state.selectedHostedIndex = -1;
+        }
+      } else if (this.state.selectedChainIndex !== -1) {
+        const ch = this.chains[this.state.selectedChainIndex];
+        if (ch && !this.isLayerLocked((ch as any).layerId || 'layer-alvenaria')) {
+          this.chains.splice(this.state.selectedChainIndex, 1);
+          delete this.chainProperties[this.state.selectedChainIndex];
+          this.state.selectedChainIndex = -1;
+        }
+      } else if (this.state.selectedFloorIndex !== -1) {
+        const f = this.floors[this.state.selectedFloorIndex];
+        if (f && !this.isLayerLocked(f.layerId || 'layer-alvenaria')) {
+          this.floors.splice(this.state.selectedFloorIndex, 1);
+          this.state.selectedFloorIndex = -1;
+        }
+      } else if (this.state.selectedTextIndex !== -1) {
+        const txt = this.texts[this.state.selectedTextIndex];
+        if (txt && !this.isLayerLocked(txt.layerId || 'layer-texto')) {
+          this.texts.splice(this.state.selectedTextIndex, 1);
+          this.state.selectedTextIndex = -1;
+        }
+      }
+    }
+
+    this.saveStateToHistory();
+    this.notifyStateChange();
+    this.render();
+  }
+
+  public copySelection() {
+    if (this.state.selectedItemIndex !== -1 && this.items[this.state.selectedItemIndex]) {
+      this.state.clipboardItem = JSON.parse(JSON.stringify(this.items[this.state.selectedItemIndex]));
+    }
+  }
+
+  public pasteSelection() {
+    if (this.state.clipboardItem) {
+      const newItem: ItemObject = JSON.parse(JSON.stringify(this.state.clipboardItem));
+      newItem.id = `item-${Date.now()}`;
+      newItem.x += 1.0;
+      newItem.y += 1.0;
+      this.items.push(newItem);
+      this.state.selectedItemIndex = this.items.length - 1;
+      this.saveStateToHistory();
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public moveSelection(dx: number, dy: number) {
+    if (this.state.selectedItemIndex !== -1 && this.items[this.state.selectedItemIndex]) {
+      const item = this.items[this.state.selectedItemIndex];
+      if (this.isLayerLocked(item.layerId || 'layer-mobiliario')) return;
+      item.x += dx;
+      item.y += dy;
+      this.saveStateToHistory();
+      this.render();
+    } else if (this.state.selectedTextIndex !== -1 && this.texts[this.state.selectedTextIndex]) {
+      const t = this.texts[this.state.selectedTextIndex];
+      if (this.isLayerLocked(t.layerId || 'layer-texto')) return;
+      t.x += dx;
+      t.y += dy;
+      this.saveStateToHistory();
+      this.render();
+    } else if (this.state.selectedChainIndex !== -1 && this.chains[this.state.selectedChainIndex]) {
+      const chain = this.chains[this.state.selectedChainIndex];
+      if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) return;
+      chain.forEach((pt) => {
+        pt.x += dx;
+        pt.y += dy;
+      });
+      this.saveStateToHistory();
+      this.render();
+    }
+  }
+
+  public alignSelection(alignment: 'left' | 'right' | 'top' | 'bottom' | 'h-center' | 'v-center') {
+    if (this.items.length === 0) return;
+
+    if (alignment === 'left') {
+      const minX = Math.min(...this.items.map((i) => i.x));
+      this.items.forEach((i) => (i.x = minX));
+    } else if (alignment === 'right') {
+      const maxX = Math.max(...this.items.map((i) => i.x));
+      this.items.forEach((i) => (i.x = maxX));
+    } else if (alignment === 'top') {
+      const maxY = Math.max(...this.items.map((i) => i.y));
+      this.items.forEach((i) => (i.y = maxY));
+    } else if (alignment === 'bottom') {
+      const minY = Math.min(...this.items.map((i) => i.y));
+      this.items.forEach((i) => (i.y = minY));
+    } else if (alignment === 'h-center') {
+      const avgX = this.items.reduce((acc, i) => acc + i.x, 0) / this.items.length;
+      this.items.forEach((i) => (i.x = avgX));
+    } else if (alignment === 'v-center') {
+      const avgY = this.items.reduce((acc, i) => acc + i.y, 0) / this.items.length;
+      this.items.forEach((i) => (i.y = avgY));
+    }
+
+    this.saveStateToHistory();
+    this.render();
+  }
+
+  public splitSelectedWall() {
+    if (this.state.selectedChainIndex !== -1 && this.chains[this.state.selectedChainIndex]) {
+      const chain = this.chains[this.state.selectedChainIndex];
+      if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) return;
+      if (chain.length >= 2) {
+        const p1 = chain[0];
+        const p2 = chain[1];
+        const mid: Point2D = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        chain.splice(1, 0, mid);
+        this.saveStateToHistory();
+        this.render();
+      }
+    }
+  }
+
+  public extendSelectedWall() {
+    if (this.state.selectedChainIndex !== -1 && this.chains[this.state.selectedChainIndex]) {
+      const chain = this.chains[this.state.selectedChainIndex];
+      if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) return;
+      if (chain.length >= 2) {
+        const lastP = chain[chain.length - 1];
+        const prevP = chain[chain.length - 2];
+        const dx = lastP.x - prevP.x;
+        const dy = lastP.y - prevP.y;
+        const len = Math.hypot(dx, dy) || 1;
+        lastP.x += (dx / len) * 1.0;
+        lastP.y += (dy / len) * 1.0;
+        this.saveStateToHistory();
+        this.render();
+      }
+    }
+  }
+
+  public trimSelectedWall() {
+    if (this.state.selectedChainIndex !== -1 && this.chains[this.state.selectedChainIndex]) {
+      const chain = this.chains[this.state.selectedChainIndex];
+      if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) return;
+      if (chain.length >= 2) {
+        const lastP = chain[chain.length - 1];
+        const prevP = chain[chain.length - 2];
+        const dx = lastP.x - prevP.x;
+        const dy = lastP.y - prevP.y;
+        const len = Math.hypot(dx, dy) || 1;
+        if (len > 1.0) {
+          lastP.x -= (dx / len) * 1.0;
+          lastP.y -= (dy / len) * 1.0;
+          this.saveStateToHistory();
+          this.render();
+        }
+      }
+    }
+  }
+
+  public exportDXF(): string {
+    let dxf = "0\nSECTION\n2\nENTITIES\n";
+    this.chains.forEach((chain) => {
+      for (let i = 0; i < chain.length - 1; i++) {
+        const p1 = chain[i];
+        const p2 = chain[i + 1];
+        dxf += `0\nLINE\n8\nWALLS\n10\n${p1.x}\n20\n${p1.y}\n30\n0.0\n11\n${p2.x}\n21\n${p2.y}\n31\n0.0\n`;
+      }
+    });
+    dxf += "0\nENDSEC\n0\nEOF\n";
+    return dxf;
+  }
+
+  public saveStateToHistory() {
+    const newHistory = this.state.history.slice(0, this.state.historyIndex + 1);
+    newHistory.push({
+      chains: JSON.parse(JSON.stringify(this.chains)),
+      chainProperties: JSON.parse(JSON.stringify(this.chainProperties)),
+      hostedObjs: JSON.parse(JSON.stringify(this.hostedObjs)),
+      floors: JSON.parse(JSON.stringify(this.floors)),
+      items: JSON.parse(JSON.stringify(this.items)),
+      wiresPipes: JSON.parse(JSON.stringify(this.wiresPipes)),
+      texts: JSON.parse(JSON.stringify(this.texts)),
+      roofs: JSON.parse(JSON.stringify(this.roofs)),
+      layers: JSON.parse(JSON.stringify(this.layers))
+    });
+
+    this.state.history = newHistory;
+    this.state.historyIndex = newHistory.length - 1;
+    this.notifyStateChange();
+  }
+
+  public undo() {
+    if (this.state.historyIndex > 0) {
+      this.state.historyIndex--;
+      const snapshot = this.state.history[this.state.historyIndex];
+      this.chains = JSON.parse(JSON.stringify(snapshot.chains));
+      this.chainProperties = JSON.parse(JSON.stringify(snapshot.chainProperties));
+      this.hostedObjs = JSON.parse(JSON.stringify(snapshot.hostedObjs));
+      this.floors = JSON.parse(JSON.stringify(snapshot.floors));
+      this.items = JSON.parse(JSON.stringify(snapshot.items));
+      this.wiresPipes = JSON.parse(JSON.stringify(snapshot.wiresPipes));
+      if (snapshot.texts) this.texts = JSON.parse(JSON.stringify(snapshot.texts));
+      if (snapshot.roofs) this.roofs = JSON.parse(JSON.stringify(snapshot.roofs));
+      if (snapshot.layers) this.layers = JSON.parse(JSON.stringify(snapshot.layers));
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public redo() {
+    if (this.state.historyIndex < this.state.history.length - 1) {
+      this.state.historyIndex++;
+      const snapshot = this.state.history[this.state.historyIndex];
+      this.chains = JSON.parse(JSON.stringify(snapshot.chains));
+      this.chainProperties = JSON.parse(JSON.stringify(snapshot.chainProperties));
+      this.hostedObjs = JSON.parse(JSON.stringify(snapshot.hostedObjs));
+      this.floors = JSON.parse(JSON.stringify(snapshot.floors));
+      this.items = JSON.parse(JSON.stringify(snapshot.items));
+      this.wiresPipes = JSON.parse(JSON.stringify(snapshot.wiresPipes));
+      if (snapshot.texts) this.texts = JSON.parse(JSON.stringify(snapshot.texts));
+      if (snapshot.roofs) this.roofs = JSON.parse(JSON.stringify(snapshot.roofs));
+      if (snapshot.layers) this.layers = JSON.parse(JSON.stringify(snapshot.layers));
+      this.notifyStateChange();
+      this.render();
+    }
+  }
+
+  public loadProjectData(data: {
+    chains?: WallChain[];
+    chainProperties?: Record<number, { height: number; thickness: number }>;
+    hostedObjs?: HostedObject[];
+    floors?: FloorPolygon[];
+    items?: ItemObject[];
+    wiresPipes?: WireOrPipe[];
+    texts?: TextObject[];
+    roofs?: RoofPolygon[];
+    layers?: Layer[];
+  }) {
+    this.chains = data.chains || [];
+    this.chainProperties = data.chainProperties || {};
+    this.hostedObjs = data.hostedObjs || [];
+    this.floors = data.floors || [];
+    this.items = data.items || [];
+    this.wiresPipes = data.wiresPipes || [];
+    this.texts = data.texts || [];
+    this.roofs = data.roofs || [];
+    if (data.layers) this.layers = data.layers;
+    this.saveStateToHistory();
+    this.render();
+  }
+
+  public handleKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      this.cancelCurrentTool();
+      return;
+    }
+
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      this.deleteSelection();
+      return;
+    }
+
+    if (e.key === 'r' || e.key === 'R') {
+      if (!e.ctrlKey) {
+        this.rotateSelection();
+        return;
+      }
+    }
+
+    if (e.key === 'b' || e.key === 'B') {
+      if (!e.ctrlKey) {
+        this.toggleLibraryVisibility();
+        return;
+      }
+    }
+
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const step = e.shiftKey ? 0.1 : 0.5;
+      let dx = 0;
+      let dy = 0;
+      if (e.key === 'ArrowUp') dy = step;
+      if (e.key === 'ArrowDown') dy = -step;
+      if (e.key === 'ArrowLeft') dx = -step;
+      if (e.key === 'ArrowRight') dx = step;
+
+      this.moveSelection(dx, dy);
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey) {
+      const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        this.undo();
+      } else if (key === 'y') {
+        e.preventDefault();
+        this.redo();
+      } else if (key === 'c') {
+        e.preventDefault();
+        this.copySelection();
+      } else if (key === 'v') {
+        e.preventDefault();
+        this.pasteSelection();
+      }
+    }
+  }
+
+  public worldToScreen(p: Point2D): Point2D {
+    return {
+      x: this.state.pan.x + p.x * this.state.zoom,
+      y: this.state.pan.y - p.y * this.state.zoom
+    };
+  }
+
+  public screenToWorld(p: Point2D): Point2D {
+    const rawX = (p.x - this.state.pan.x) / this.state.zoom;
+    const rawY = (this.state.pan.y - p.y) / this.state.zoom;
+
+    if (this.state.snapToGrid) {
+      const gs = this.state.gridSize;
+      return {
+        x: Math.round(rawX / gs) * gs,
+        y: Math.round(rawY / gs) * gs
+      };
+    }
+    return { x: rawX, y: rawY };
+  }
+
+  private pointToSegmentDistance(pt: Point2D, p1: Point2D, p2: Point2D): number {
+    const l2 = (p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2;
+    if (l2 === 0) return Math.hypot(pt.x - p1.x, pt.y - p1.y);
+    let t = ((pt.x - p1.x) * (p2.x - p1.x) + (pt.y - p1.y) * (p2.y - p1.y)) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(pt.x - (p1.x + t * (p2.x - p1.x)), pt.y - (p1.y + t * (p2.y - p1.y)));
+  }
+
+  public handleMouseDown(e: MouseEvent) {
+    const rect = this.canvas.getBoundingClientRect();
+    const mousePx = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+    if (e.button === 1 || e.button === 2) {
+      this.isPanning = true;
+      this.lastMousePos = mousePx;
+      return;
+    }
+
+    const worldP = this.screenToWorld(mousePx);
+
+    // 1. SELECT TOOL (With AutoCAD Multi-Selection Box & Text Dragging!)
+    if (this.state.currentTool === 'SELECT') {
+      // Reset multi-selections unless holding shift
+      if (!e.shiftKey) {
+        this.state.selectedItemIndices = [];
+        this.state.selectedChainIndices = [];
+        this.state.selectedTextIndices = [];
+      }
+
+      // Check Arc Control Grip Handles on Curved Walls
+      for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+        const chain = this.chains[cIdx];
+        if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) continue;
+        for (let pIdx = 1; pIdx < chain.length; pIdx++) {
+          const pt = chain[pIdx];
+          if ((pt as any).arcControl) {
+            const ac = (pt as any).arcControl;
+            if (Math.hypot(ac.x - worldP.x, ac.y - worldP.y) < 0.5) {
+              this.isDraggingArcControl = true;
+              this.draggedArcChainIdx = cIdx;
+              this.draggedArcPtIdx = pIdx;
+              this.state.selectedChainIndex = cIdx;
+              this.notifyStateChange();
+              this.render();
+              return;
+            }
+          }
+        }
+      }
+
+      // Check AutoCAD Grip Anchor Hits on Wall Nodes
+      for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+        const chain = this.chains[cIdx];
+        if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) continue;
+        for (let pIdx = 0; pIdx < chain.length; pIdx++) {
+          if (Math.hypot(chain[pIdx].x - worldP.x, chain[pIdx].y - worldP.y) < 0.4) {
+            this.isDraggingGrip = true;
+            this.draggedGripChainIdx = cIdx;
+            this.draggedGripPtIdx = pIdx;
+            this.state.selectedChainIndex = cIdx;
+            this.notifyStateChange();
+            this.render();
+            return;
+          }
+        }
+      }
+
+      // Hosted Objects (Doors, Windows, Arches, Outlets) Hit Test & Selection
+      const hitHostedIdx = this.hostedObjs.findIndex((h) => {
+        if (this.isLayerLocked(h.bimData?.layerId || 'layer-alvenaria')) return false;
+        const ch = this.chains[h.chainIdx];
+        if (ch && ch[h.segmentIdx] && ch[h.segmentIdx + 1]) {
+          if (this.isLayerLocked((ch as any).layerId || 'layer-alvenaria')) return false;
+          const p1 = ch[h.segmentIdx];
+          const p2 = ch[h.segmentIdx + 1];
+          let hx = p1.x + (p2.x - p1.x) * h.t;
+          let hy = p1.y + (p2.y - p1.y) * h.t;
+          if ((p2 as any).arcControl) {
+            const ctrl = (p2 as any).arcControl;
+            const t = h.t;
+            hx = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * ctrl.x + t * t * p2.x;
+            hy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * ctrl.y + t * t * p2.y;
+          }
+          return Math.hypot(hx - worldP.x, hy - worldP.y) < 0.8;
+        }
+        return false;
+      });
+
+      if (hitHostedIdx !== -1) {
+        this.state.selectedHostedIndex = hitHostedIdx;
+        this.state.selectedItemIndex = -1;
+        this.state.selectedChainIndex = -1;
+        this.state.selectedFloorIndex = -1;
+        this.state.selectedTextIndex = -1;
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      // Text hit & Dragging!
+      const hitTextIdx = this.texts.findIndex(
+        (t) => !this.isLayerLocked(t.layerId || 'layer-texto') && Math.hypot(t.x - worldP.x, t.y - worldP.y) < 1.0
+      );
+
+      if (hitTextIdx !== -1) {
+        this.state.selectedTextIndex = hitTextIdx;
+        this.state.selectedItemIndex = -1;
+        this.state.selectedChainIndex = -1;
+        this.state.selectedFloorIndex = -1;
+        this.state.selectedHostedIndex = -1;
+        this.isDraggingText = true;
+        this.dragOffset = {
+          x: worldP.x - this.texts[hitTextIdx].x,
+          y: worldP.y - this.texts[hitTextIdx].y
+        };
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      // Furniture Items hit
+      const hitItemIdx = this.items.findIndex(
+        (it) => !this.isLayerLocked(it.layerId || 'layer-mobiliario') && Math.hypot(it.x - worldP.x, it.y - worldP.y) < 1.2
+      );
+
+      if (hitItemIdx !== -1) {
+        this.state.selectedItemIndex = hitItemIdx;
+        this.state.selectedChainIndex = -1;
+        this.state.selectedFloorIndex = -1;
+        this.state.selectedTextIndex = -1;
+        this.state.selectedHostedIndex = -1;
+        this.isDraggingItem = true;
+        this.dragOffset = {
+          x: worldP.x - this.items[hitItemIdx].x,
+          y: worldP.y - this.items[hitItemIdx].y
+        };
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      // Walls hit
+      let hitChainIdx = -1;
+      for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+        const chain = this.chains[cIdx];
+        if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) continue;
+        for (let i = 0; i < chain.length - 1; i++) {
+          const dist = this.pointToSegmentDistance(worldP, chain[i], chain[i + 1]);
+          if (dist < 0.4) {
+            hitChainIdx = cIdx;
+            break;
+          }
+        }
+        if (hitChainIdx !== -1) break;
+      }
+
+      if (hitChainIdx !== -1) {
+        this.state.selectedChainIndex = hitChainIdx;
+        this.state.selectedItemIndex = -1;
+        this.state.selectedFloorIndex = -1;
+        this.state.selectedTextIndex = -1;
+        this.state.selectedHostedIndex = -1;
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      // Start AutoCAD Drag Selection Box on empty space
+      this.isSelectingBox = true;
+      this.selectionBoxStart = worldP;
+      this.selectionBoxEnd = worldP;
+      this.state.selectedItemIndex = -1;
+      this.state.selectedChainIndex = -1;
+      this.state.selectedFloorIndex = -1;
+      this.state.selectedTextIndex = -1;
+      this.state.selectedHostedIndex = -1;
+      this.notifyStateChange();
+      this.render();
+      return;
+    }
+
+    // 2. WALL TOOL
+    if (this.state.currentTool === 'WALL') {
+      this.currentDrawingPoints.push(worldP);
+      if (this.currentDrawingPoints.length >= 2) {
+        this.chains.push([...this.currentDrawingPoints]);
+        const newIdx = this.chains.length - 1;
+        this.chainProperties[newIdx] = { height: 2.8, thickness: 0.2 };
+        this.currentDrawingPoints = [worldP];
+        this.saveStateToHistory();
+      }
+    }
+    // 3. TEXT TOOL
+    else if (this.state.currentTool === 'TEXT') {
+      if (this.onPromptRequest) {
+        this.onPromptRequest(
+          'Inserir Texto CAD',
+          'Digite a anotação ou identificador do ambiente:',
+          'Cômodo / Ambiente',
+          (textVal) => {
+            if (textVal) {
+              this.texts.push({
+                id: `text-${Date.now()}`,
+                x: worldP.x,
+                y: worldP.y,
+                label: textVal,
+                layerId: 'layer-texto'
+              });
+              this.saveStateToHistory();
+              this.render();
+            }
+          }
+        );
+      }
+    }
+    // 4. RULER TOOL
+    else if (this.state.currentTool === 'RULER') {
+      this.rulerPoints.push(worldP);
+      if (this.rulerPoints.length >= 2) {
+        const d = Math.hypot(this.rulerPoints[1].x - this.rulerPoints[0].x, this.rulerPoints[1].y - this.rulerPoints[0].y);
+        if (this.onAlertRequest) {
+          this.onAlertRequest('Medição de Distância', `Distância Medida: ${d.toFixed(2)} metros`);
+        }
+        this.rulerPoints = [];
+      }
+    }
+    // 5. AREA TOOL
+    else if (this.state.currentTool === 'AREA') {
+      const hitFloor = this.floors.find(
+        (fl) =>
+          worldP.x >= Math.min(fl.x1, fl.x2) &&
+          worldP.x <= Math.max(fl.x1, fl.x2) &&
+          worldP.y >= Math.min(fl.y1, fl.y2) &&
+          worldP.y <= Math.max(fl.y1, fl.y2)
+      );
+      if (hitFloor) {
+        const area = Math.abs((hitFloor.x2 - hitFloor.x1) * (hitFloor.y2 - hitFloor.y1));
+        if (this.onAlertRequest) {
+          this.onAlertRequest('Cálculo de Área BIM', `Área do Ambiente (${hitFloor.label || 'Piso'}): ${area.toFixed(2)} m²`);
+        }
+      } else {
+        if (this.onAlertRequest) {
+          this.onAlertRequest('Cálculo de Área', 'Clique dentro de um piso/ambiente para calcular sua área exata.');
+        }
+      }
+    }
+    // 6. ROOF TOOL
+    else if (this.state.currentTool === 'ROOF') {
+      if (this.currentDrawingPoints.length === 0) {
+        this.currentDrawingPoints.push(worldP);
+      } else {
+        const startP = this.currentDrawingPoints[0];
+        this.roofs.push({
+          id: `roof-${Date.now()}`,
+          x1: Math.min(startP.x, worldP.x),
+          y1: Math.max(startP.y, worldP.y),
+          x2: Math.max(startP.x, worldP.x),
+          y2: Math.min(startP.y, worldP.y),
+          pitch: 30,
+          layerId: 'layer-alvenaria'
+        });
+        this.currentDrawingPoints = [];
+        this.saveStateToHistory();
+      }
+    }
+    // 7. WALL EDIT TOOLS (EXTEND, SPLIT, TRIM, CURVE)
+    else if (this.state.currentTool === 'CURVE') {
+      let hitChainIdx = -1;
+      let hitSegIdx = -1;
+      for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+        const chain = this.chains[cIdx];
+        if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) continue;
+        for (let i = 0; i < chain.length - 1; i++) {
+          const dist = this.pointToSegmentDistance(worldP, chain[i], chain[i + 1]);
+          if (dist < 0.5) {
+            hitChainIdx = cIdx;
+            hitSegIdx = i;
+            break;
+          }
+        }
+        if (hitChainIdx !== -1) break;
+      }
+      if (hitChainIdx !== -1 && hitSegIdx !== -1) {
+        const chain = this.chains[hitChainIdx];
+        const p1 = chain[hitSegIdx];
+        const p2 = chain[hitSegIdx + 1];
+        if (p1 && p2) {
+          if (!(p2 as any).arcControl) {
+            const midX = (p1.x + p2.x) / 2;
+            const midY = (p1.y + p2.y) / 2;
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dx, dy);
+            if (len > 0.001) {
+              const nx = -dy / len;
+              const ny = dx / len;
+              (p2 as any).arcControl = { x: midX + nx * 0.5, y: midY + ny * 0.5 };
+            }
+          }
+          this.saveStateToHistory();
+          this.notifyStateChange();
+          this.render();
+        }
+      } else {
+        if (this.onAlertRequest) {
+          this.onAlertRequest('Ferramenta Curvar Parede', 'Clique em um segmento de parede para curvá-lo.');
+        }
+      }
+    }
+    else if (this.state.currentTool === 'EXTEND') {
+      this.extendSelectedWall();
+    } else if (this.state.currentTool === 'SPLIT') {
+      this.splitSelectedWall();
+    } else if (this.state.currentTool === 'TRIM') {
+      this.trimSelectedWall();
+    }
+    // 8. FLOOR DRAWING TOOLS
+    else if (this.state.currentTool === 'FLOOR_WOOD' || this.state.currentTool === 'FLOOR_TILE') {
+      if (this.currentDrawingPoints.length === 0) {
+        this.currentDrawingPoints.push(worldP);
+      } else {
+        const startP = this.currentDrawingPoints[0];
+        const floorType: FloorType = this.state.currentTool === 'FLOOR_WOOD' ? 'WOOD' : 'TILE';
+        this.floors.push({
+          id: `floor-${Date.now()}`,
+          x1: Math.min(startP.x, worldP.x),
+          y1: Math.max(startP.y, worldP.y),
+          x2: Math.max(startP.x, worldP.x),
+          y2: Math.min(startP.y, worldP.y),
+          type: floorType,
+          label: floorType === 'WOOD' ? 'Piso Madeira' : 'Piso Frio',
+          layerId: 'layer-mobiliario',
+          bimData: {
+            bimType: 'IfcSlab',
+            material: floorType,
+            cost: floorType === 'WOOD' ? 180 : 120
+          }
+        });
+        this.currentDrawingPoints = [];
+        this.saveStateToHistory();
+      }
+    }
+    // 9. HOSTED OBJECTS (DOOR, WINDOW, WINDOW_DOUBLE, WINDOW_LARGE, ARCH, OUTLET) WITH TRUE WALL SNAPPING & CUTOUTS
+    else if (['DOOR', 'WINDOW', 'WINDOW_DOUBLE', 'WINDOW_LARGE', 'ARCH', 'OUTLET'].includes(this.state.currentTool)) {
+      const hostedType = this.state.currentTool as HostedObject['type'];
+
+      let minWallDist = Infinity;
+      let nearestChainIdx = -1;
+      let nearestSegIdx = -1;
+      let nearestT = 0.5;
+      let projX = worldP.x;
+      let projY = worldP.y;
+
+      for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+        const chain = this.chains[cIdx];
+        for (let i = 0; i < chain.length - 1; i++) {
+          const p1 = chain[i];
+          const p2 = chain[i + 1];
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const len2 = dx * dx + dy * dy;
+          if (len2 === 0) continue;
+          let t = ((worldP.x - p1.x) * dx + (worldP.y - p1.y) * dy) / len2;
+          t = Math.max(0.1, Math.min(0.9, t));
+          const px = p1.x + t * dx;
+          const py = p1.y + t * dy;
+          const dist = Math.hypot(worldP.x - px, worldP.y - py);
+          if (dist < minWallDist) {
+            minWallDist = dist;
+            nearestChainIdx = cIdx;
+            nearestSegIdx = i;
+            nearestT = t;
+            projX = px;
+            projY = py;
+          }
+        }
+      }
+
+      const wWidth =
+        hostedType === 'DOOR'
+          ? 0.9
+          : hostedType === 'WINDOW_LARGE'
+          ? 2.0
+          : hostedType === 'WINDOW_DOUBLE'
+          ? 1.5
+          : 1.2;
+      const wHeight = hostedType === 'DOOR' ? 2.1 : hostedType === 'WINDOW_LARGE' ? 1.8 : 1.2;
+
+      const newHost: HostedObject = {
+        id: `hosted-${Date.now()}`,
+        type: hostedType,
+        chainIdx: nearestChainIdx !== -1 ? nearestChainIdx : 0,
+        segmentIdx: nearestSegIdx !== -1 ? nearestSegIdx : 0,
+        t: nearestT,
+        width: wWidth,
+        height: wHeight,
+        x: projX,
+        y: projY,
+        bimData: {
+          bimType:
+            hostedType === 'DOOR'
+              ? 'IfcDoor'
+              : hostedType.includes('WINDOW')
+              ? 'IfcWindow'
+              : hostedType === 'ARCH'
+              ? 'IfcOpeningElement'
+              : 'IfcDiscreteAccessory',
+          cost: hostedType === 'DOOR' ? 450 : hostedType === 'WINDOW_LARGE' ? 650 : hostedType === 'WINDOW_DOUBLE' ? 520 : 350
+        }
+      };
+
+      this.hostedObjs.push(newHost);
+      this.state.selectedHostedIndex = this.hostedObjs.length - 1;
+      this.saveStateToHistory();
+    }
+    // 10. WIRE & PIPE MEP DRAWING
+    else if (this.state.currentTool === 'WIRE' || this.state.currentTool === 'PIPE') {
+      this.activeWireOrPipePoints.push(worldP);
+      if (this.activeWireOrPipePoints.length >= 2) {
+        this.wiresPipes.push({
+          id: `mep-${Date.now()}`,
+          kind: this.state.currentTool,
+          points: [...this.activeWireOrPipePoints],
+          layerId: this.state.currentTool === 'WIRE' ? 'layer-eletrica' : 'layer-hidraulica',
+          bimData: {
+            bimType: this.state.currentTool === 'WIRE' ? 'IfcCableCarrierSegment' : 'IfcPipeSegment',
+            cost: 45
+          }
+        });
+        this.activeWireOrPipePoints = [worldP];
+        this.saveStateToHistory();
+      }
+    }
+    // 11. ALL FURNITURE & VEGETATION ITEMS
+    else if (
+      [
+        'BED',
+        'WARDROBE',
+        'SOFA',
+        'TABLE',
+        'TOILET',
+        'FRIDGE',
+        'STOVE',
+        'TV',
+        'SINK_KITCHEN',
+        'SHOWER',
+        'LAMP',
+        'VALVE',
+        'TAP',
+        'SWITCH',
+        'SOCKET',
+        'TREE',
+        'FLOWER'
+      ].includes(this.state.currentTool)
+    ) {
+      const itemType = (this.state.currentTool === 'SWITCH' || this.state.currentTool === 'SOCKET'
+        ? 'LAMP'
+        : this.state.currentTool) as ItemObject['type'];
+
+      const layerId =
+        itemType === 'TREE' || itemType === 'FLOWER'
+          ? 'layer-vegetacao'
+          : 'layer-mobiliario';
+
+      const newItem: ItemObject = {
+        id: `item-${Date.now()}`,
+        type: itemType,
+        x: worldP.x,
+        y: worldP.y,
+        rotation: 0,
+        layerId: layerId,
+        bimData: {
+          bimType: itemType === 'TREE' || itemType === 'FLOWER' ? 'IfcGeographicElement' : 'IfcFurnishingElement',
+          itemType: this.state.currentTool,
+          cost: 250
+        }
+      };
+      this.items.push(newItem);
+      this.state.selectedItemIndex = this.items.length - 1;
+      this.saveStateToHistory();
+    }
+    // 12. ERASER TOOL
+    else if (this.state.currentTool === 'ERASER') {
+      const hitHostedIdx = this.hostedObjs.findIndex((h) => {
+        if (this.isLayerLocked(h.bimData?.layerId || 'layer-alvenaria')) return false;
+        const ch = this.chains[h.chainIdx];
+        if (ch && ch[h.segmentIdx] && ch[h.segmentIdx + 1]) {
+          if (this.isLayerLocked((ch as any).layerId || 'layer-alvenaria')) return false;
+          const p1 = ch[h.segmentIdx];
+          const p2 = ch[h.segmentIdx + 1];
+          let hx = p1.x + (p2.x - p1.x) * h.t;
+          let hy = p1.y + (p2.y - p1.y) * h.t;
+          if ((p2 as any).arcControl) {
+            const ctrl = (p2 as any).arcControl;
+            const t = h.t;
+            hx = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * ctrl.x + t * t * p2.x;
+            hy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * ctrl.y + t * t * p2.y;
+          }
+          return Math.hypot(hx - worldP.x, hy - worldP.y) < 0.8;
+        }
+        return false;
+      });
+      if (hitHostedIdx !== -1) {
+        this.hostedObjs.splice(hitHostedIdx, 1);
+        this.state.selectedHostedIndex = -1;
+        this.saveStateToHistory();
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      const hitIdx = this.items.findIndex(
+        (it) => !this.isLayerLocked(it.layerId || 'layer-mobiliario') && Math.hypot(it.x - worldP.x, it.y - worldP.y) < 1.2
+      );
+      if (hitIdx !== -1) {
+        this.items.splice(hitIdx, 1);
+        this.state.selectedItemIndex = -1;
+        this.saveStateToHistory();
+      } else {
+        const hitTextIdx = this.texts.findIndex(
+          (t) => !this.isLayerLocked(t.layerId || 'layer-texto') && Math.hypot(t.x - worldP.x, t.y - worldP.y) < 1.0
+        );
+        if (hitTextIdx !== -1) {
+          this.texts.splice(hitTextIdx, 1);
+          this.state.selectedTextIndex = -1;
+          this.saveStateToHistory();
+        } else {
+          const hitChainIdx = this.chains.findIndex((chain) => {
+            if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) return false;
+            for (let i = 0; i < chain.length - 1; i++) {
+              if (this.pointToSegmentDistance(worldP, chain[i], chain[i + 1]) < 0.4) return true;
+            }
+            return false;
+          });
+          if (hitChainIdx !== -1) {
+            this.chains.splice(hitChainIdx, 1);
+            delete this.chainProperties[hitChainIdx];
+            this.state.selectedChainIndex = -1;
+            this.saveStateToHistory();
+          }
+        }
+      }
+    }
+
+    this.render();
+  }
+
+  public handleMouseMove(e: MouseEvent) {
+    const rect = this.canvas.getBoundingClientRect();
+    const mousePx = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    this.mouseWorldPos = this.screenToWorld(mousePx);
+
+    if (this.isPanning) {
+      const dx = mousePx.x - this.lastMousePos.x;
+      const dy = mousePx.y - this.lastMousePos.y;
+      this.state.pan.x += dx;
+      this.state.pan.y += dy;
+      this.lastMousePos = mousePx;
+    } else if (this.isSelectingBox) {
+      this.selectionBoxEnd = this.mouseWorldPos;
+    } else if (this.isDraggingArcControl && this.draggedArcChainIdx !== -1 && this.draggedArcPtIdx !== -1) {
+      const chain = this.chains[this.draggedArcChainIdx];
+      if (chain && chain[this.draggedArcPtIdx]) {
+        (chain[this.draggedArcPtIdx] as any).arcControl = { ...this.mouseWorldPos };
+      }
+    } else if (this.isDraggingGrip && this.draggedGripChainIdx !== -1 && this.draggedGripPtIdx !== -1) {
+      const chain = this.chains[this.draggedGripChainIdx];
+      if (chain && chain[this.draggedGripPtIdx]) {
+        chain[this.draggedGripPtIdx] = { ...this.mouseWorldPos };
+      }
+    } else if (this.isDraggingText && this.state.selectedTextIndex !== -1 && this.texts[this.state.selectedTextIndex]) {
+      const t = this.texts[this.state.selectedTextIndex];
+      t.x = this.mouseWorldPos.x - this.dragOffset.x;
+      t.y = this.mouseWorldPos.y - this.dragOffset.y;
+    } else if (this.isDraggingItem && this.state.selectedItemIndex !== -1 && this.items[this.state.selectedItemIndex]) {
+      const item = this.items[this.state.selectedItemIndex];
+      item.x = this.mouseWorldPos.x - this.dragOffset.x;
+      item.y = this.mouseWorldPos.y - this.dragOffset.y;
+    }
+
+    this.render();
+  }
+
+  public handleMouseUp() {
+    if (this.isSelectingBox && this.selectionBoxStart && this.selectionBoxEnd) {
+      this.isSelectingBox = false;
+
+      const minX = Math.min(this.selectionBoxStart.x, this.selectionBoxEnd.x);
+      const maxX = Math.max(this.selectionBoxStart.x, this.selectionBoxEnd.x);
+      const minY = Math.min(this.selectionBoxStart.y, this.selectionBoxEnd.y);
+      const maxY = Math.max(this.selectionBoxStart.y, this.selectionBoxEnd.y);
+
+      // Select items enclosed in selection box
+      this.state.selectedItemIndices = this.items
+        .map((it, idx) => (!this.isLayerLocked(it.layerId || 'layer-mobiliario') && it.x >= minX && it.x <= maxX && it.y >= minY && it.y <= maxY ? idx : -1))
+        .filter((idx) => idx !== -1);
+
+      // Select texts enclosed in selection box
+      this.state.selectedTextIndices = this.texts
+        .map((t, idx) => (!this.isLayerLocked(t.layerId || 'layer-texto') && t.x >= minX && t.x <= maxX && t.y >= minY && t.y <= maxY ? idx : -1))
+        .filter((idx) => idx !== -1);
+
+      // Select wall chains enclosed in selection box
+      this.state.selectedChainIndices = this.chains
+        .map((ch, idx) => (!this.isLayerLocked((ch as any).layerId || 'layer-alvenaria') && ch.some((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) ? idx : -1))
+        .filter((idx) => idx !== -1);
+
+      this.selectionBoxStart = null;
+      this.selectionBoxEnd = null;
+      this.notifyStateChange();
+      this.render();
+      return;
+    }
+
+    if (this.isDraggingArcControl) {
+      this.isDraggingArcControl = false;
+      this.draggedArcChainIdx = -1;
+      this.draggedArcPtIdx = -1;
+      this.saveStateToHistory();
+    }
+    if (this.isDraggingGrip) {
+      this.isDraggingGrip = false;
+      this.draggedGripChainIdx = -1;
+      this.draggedGripPtIdx = -1;
+      this.saveStateToHistory();
+    }
+    if (this.isDraggingText) {
+      this.isDraggingText = false;
+      this.saveStateToHistory();
+    }
+    if (this.isDraggingItem) {
+      this.isDraggingItem = false;
+      this.saveStateToHistory();
+    }
+    this.isPanning = false;
+  }
+
+  public handleWheel(e: WheelEvent) {
+    const zoomFactor = e.deltaY < 0 ? 1.15 : 0.85;
+    this.state.zoom = Math.max(10, Math.min(200, this.state.zoom * zoomFactor));
+    this.render();
+  }
+
+  public handleDoubleClick() {
+    this.currentDrawingPoints = [];
+    this.activeWireOrPipePoints = [];
+    this.rulerPoints = [];
+    this.render();
+  }
+
+  public render() {
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+
+    // Clear canvas
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const isLayerVisible = (name: string) => {
+      const layer = this.layers.find((l) => l.name.toLowerCase().includes(name.toLowerCase()));
+      return layer ? layer.visible : true;
+    };
+
+    // Draw Grid
+    if (this.state.gridVisible) {
+      ctx.strokeStyle = '#27272a';
+      ctx.lineWidth = 1;
+      const step = this.state.gridSize * this.state.zoom;
+
+      const startX = this.state.pan.x % step;
+      for (let x = startX; x < w; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+
+      const startY = this.state.pan.y % step;
+      for (let y = startY; y < h; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+    }
+
+    // Render Roofs
+    if (isLayerVisible('alvenaria')) {
+      this.roofs.forEach((rf) => {
+        const p1 = this.worldToScreen({ x: rf.x1, y: rf.y1 });
+        const p2 = this.worldToScreen({ x: rf.x2, y: rf.y2 });
+        const rw = Math.abs(p2.x - p1.x);
+        const rh = Math.abs(p2.y - p1.y);
+        const rx = Math.min(p1.x, p2.x);
+        const ry = Math.min(p1.y, p2.y);
+
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.25)';
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx, ry, rw, rh);
+      });
+    }
+
+    // Render Floors
+    if (isLayerVisible('alvenaria') || isLayerVisible('mobiliário')) {
+      this.floors.forEach((fl, idx) => {
+        const isSelected = idx === this.state.selectedFloorIndex;
+        const p1 = this.worldToScreen({ x: fl.x1, y: fl.y1 });
+        const p2 = this.worldToScreen({ x: fl.x2, y: fl.y2 });
+        const fw = Math.abs(p2.x - p1.x);
+        const fh = Math.abs(p2.y - p1.y);
+        const rx = Math.min(p1.x, p2.x);
+        const ry = Math.min(p1.y, p2.y);
+
+        ctx.fillStyle =
+          fl.type === 'TILE'
+            ? 'rgba(59, 130, 246, 0.15)'
+            : fl.type === 'GRASS'
+            ? 'rgba(34, 197, 94, 0.2)'
+            : 'rgba(217, 119, 6, 0.15)';
+        ctx.fillRect(rx, ry, fw, fh);
+
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#52525b';
+        ctx.lineWidth = isSelected ? 2.5 : 1;
+        ctx.strokeRect(rx, ry, fw, fh);
+
+        if (fl.label && isLayerVisible('texto')) {
+          ctx.fillStyle = '#a1a1aa';
+          ctx.font = '12px Inter, sans-serif';
+          ctx.fillText(fl.label, rx + 8, ry + 18);
+        }
+      });
+    }
+
+    // Render MEP Wires and Pipes
+    this.wiresPipes.forEach((wp) => {
+      if (wp.kind === 'WIRE' && !isLayerVisible('elétrica')) return;
+      if (wp.kind === 'PIPE' && !isLayerVisible('hidráulica')) return;
+      if (wp.points.length < 2) return;
+
+      ctx.strokeStyle = wp.kind === 'WIRE' ? '#f59e0b' : '#3b82f6';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const first = this.worldToScreen(wp.points[0]);
+      ctx.moveTo(first.x, first.y);
+      for (let i = 1; i < wp.points.length; i++) {
+        const pt = this.worldToScreen(wp.points[i]);
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+    });
+
+    // Render Walls & AutoCAD Grip Anchors & Bezier Curves
+    if (isLayerVisible('alvenaria')) {
+      const wallLayer = this.layers.find((l) => l.name === 'Alvenaria');
+      const defaultWallColor = wallLayer ? wallLayer.color : '#e4e4e7';
+
+      this.chains.forEach((chain, cIdx) => {
+        if (chain.length < 2) return;
+        const isSelected =
+          cIdx === this.state.selectedChainIndex || this.state.selectedChainIndices.includes(cIdx);
+
+        ctx.lineWidth = isSelected ? 10 : 8;
+        ctx.strokeStyle = isSelected ? '#06b6d4' : defaultWallColor;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        const first = this.worldToScreen(chain[0]);
+        ctx.moveTo(first.x, first.y);
+        for (let i = 1; i < chain.length; i++) {
+          const pt = chain[i];
+          const sp = this.worldToScreen(pt);
+          if ((pt as any).arcControl) {
+            const scCtrl = this.worldToScreen((pt as any).arcControl);
+            ctx.quadraticCurveTo(scCtrl.x, scCtrl.y, sp.x, sp.y);
+          } else {
+            ctx.lineTo(sp.x, sp.y);
+          }
+        }
+        ctx.stroke();
+
+        // AutoCAD Grip Anchors
+        chain.forEach((pt) => {
+          const sp = this.worldToScreen(pt);
+          const size = isSelected ? 10 : 8;
+
+          ctx.fillStyle = isSelected ? '#007acc' : '#0284c7';
+          ctx.fillRect(sp.x - size / 2, sp.y - size / 2, size, size);
+
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sp.x - size / 2, sp.y - size / 2, size, size);
+        });
+
+        // Arc Control Curve Handle Grips
+        for (let i = 1; i < chain.length; i++) {
+          const pt = chain[i];
+          if ((pt as any).arcControl) {
+            const scCtrl = this.worldToScreen((pt as any).arcControl);
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(scCtrl.x, scCtrl.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+
+        // Midpoint Grips
+        for (let i = 0; i < chain.length - 1; i++) {
+          const midP = this.worldToScreen({
+            x: (chain[i].x + chain[i + 1].x) / 2,
+            y: (chain[i].y + chain[i + 1].y) / 2
+          });
+          ctx.fillStyle = isSelected ? '#0284c7' : '#0369a1';
+          ctx.fillRect(midP.x - 3.5, midP.y - 3.5, 7, 7);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(midP.x - 3.5, midP.y - 3.5, 7, 7);
+        }
+      });
+    }
+
+    // Render Hosted Objects (Doors & Windows Cutouts & Symbols)
+    this.hostedObjs.forEach((host, hIdx) => {
+      const isSelected = hIdx === this.state.selectedHostedIndex;
+      const hostPos = host.x !== undefined && host.y !== undefined ? { x: host.x, y: host.y } : null;
+      if (!hostPos) return;
+
+      const p = this.worldToScreen(hostPos);
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      if (host.rotation !== undefined) {
+        ctx.rotate((host.rotation * Math.PI) / 180);
+      }
+
+      if (host.type === 'DOOR') {
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-16, -6, 32, 12);
+
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(-16, -8, 4, 16);
+        ctx.fillRect(12, -8, 4, 16);
+
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(-12, -28);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(-12, 0, 28, -Math.PI / 2, 0);
+        ctx.stroke();
+      } else if (host.type === 'WINDOW' || host.type === 'WINDOW_DOUBLE' || host.type === 'WINDOW_LARGE') {
+        const halfW = host.type === 'WINDOW_LARGE' ? 32 : host.type === 'WINDOW_DOUBLE' ? 26 : 22;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-halfW, -6, halfW * 2, 12);
+
+        ctx.strokeStyle = '#e4e4e7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-halfW, -6);
+        ctx.lineTo(halfW, -6);
+        ctx.moveTo(-halfW, 6);
+        ctx.lineTo(halfW, 6);
+        ctx.stroke();
+
+        if (host.type === 'WINDOW_DOUBLE') {
+          ctx.fillStyle = '#0284c7';
+          ctx.fillRect(-halfW + 2, -4, halfW - 3, 3);
+          ctx.fillRect(1, 1, halfW - 3, 3);
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#e0f2fe';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-halfW + 2, -4, halfW - 3, 3);
+          ctx.strokeRect(1, 1, halfW - 3, 3);
+        } else if (host.type === 'WINDOW_LARGE') {
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.4)';
+          ctx.fillRect(-halfW + 2, -3, halfW * 2 - 4, 6);
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-halfW + 2, -3, halfW * 2 - 4, 6);
+        } else {
+          ctx.fillStyle = '#0284c7';
+          ctx.fillRect(-halfW + 2, -2, halfW * 2 - 4, 4);
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#e0f2fe';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-halfW + 2, -2, halfW * 2 - 4, 4);
+        }
+      } else if (host.type === 'ARCH') {
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#a1a1aa';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(-18, -8, 36, 16);
+        ctx.setLineDash([]);
+      } else if (host.type === 'OUTLET') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fillStyle = '#eab308';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+
+      if (isSelected) {
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(-24, -14, 48, 28);
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    });
+
+    // Render Drag Multi-Selection Box (Caixa de Seleção por Arraste)
+    if (this.isSelectingBox && this.selectionBoxStart && this.selectionBoxEnd) {
+      const p1 = this.worldToScreen(this.selectionBoxStart);
+      const p2 = this.worldToScreen(this.selectionBoxEnd);
+      const bx = Math.min(p1.x, p2.x);
+      const by = Math.min(p1.y, p2.y);
+      const bw = Math.abs(p2.x - p1.x);
+      const bh = Math.abs(p2.y - p1.y);
+
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.15)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.setLineDash([]);
+    }
+
+    // Render Live Wall Drawing Line Preview & AutoCAD OSNAP Green Marker
+    if (this.state.currentTool === 'WALL' && this.currentDrawingPoints.length > 0) {
+      const lastP = this.worldToScreen(this.currentDrawingPoints[this.currentDrawingPoints.length - 1]);
+      const currP = this.worldToScreen(this.mouseWorldPos);
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(lastP.x, lastP.y);
+      ctx.lineTo(currP.x, currP.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(currP.x - 6, currP.y - 6, 12, 12);
+    }
+
+    // Render Ruler Tool Preview Line & Measurement
+    if (this.state.currentTool === 'RULER' && this.rulerPoints.length > 0) {
+      const p1 = this.worldToScreen(this.rulerPoints[0]);
+      const p2 = this.worldToScreen(this.mouseWorldPos);
+
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const distM = Math.hypot(this.mouseWorldPos.x - this.rulerPoints[0].x, this.mouseWorldPos.y - this.rulerPoints[0].y);
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '12px Fira Code, monospace';
+      ctx.fillText(`Medida: ${distM.toFixed(2)}m`, (p1.x + p2.x) / 2 + 6, (p1.y + p2.y) / 2 - 6);
+    }
+
+    // Render Text Annotations
+    if (isLayerVisible('texto')) {
+      this.texts.forEach((t, idx) => {
+        const p = this.worldToScreen({ x: t.x, y: t.y });
+        const isSelected =
+          idx === this.state.selectedTextIndex || this.state.selectedTextIndices.includes(idx);
+
+        ctx.fillStyle = isSelected ? '#38bdf8' : '#ffffff';
+        ctx.font = '13px Inter, sans-serif';
+        ctx.fillText(t.label, p.x, p.y);
+
+        if (isSelected) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.5;
+          const textWidth = ctx.measureText(t.label).width;
+          ctx.strokeRect(p.x - 4, p.y - 14, textWidth + 8, 18);
+        }
+      });
+    }
+
+    // Render Dimensions
+    if (this.state.dimsVisible && isLayerVisible('cotas')) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '10px Fira Code, monospace';
+      this.chains.forEach((chain) => {
+        for (let i = 0; i < chain.length - 1; i++) {
+          const p1 = chain[i];
+          const p2 = chain[i + 1];
+          const len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          const midP = this.worldToScreen({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 });
+          ctx.fillText(`${len.toFixed(2)}m`, midP.x + 4, midP.y - 4);
+        }
+      });
+    }
+
+    // Render Items, Furniture, & Vegetation Symbols
+    this.items.forEach((it, idx) => {
+      const isMobVisible = isLayerVisible('mobiliário');
+      const isVegVisible = isLayerVisible('vegetação');
+      if (['TREE', 'FLOWER'].includes(it.type) && !isVegVisible) return;
+      if (!['TREE', 'FLOWER'].includes(it.type) && !isMobVisible) return;
+
+      const p = this.worldToScreen({ x: it.x, y: it.y });
+      const isSelected =
+        idx === this.state.selectedItemIndex || this.state.selectedItemIndices.includes(idx);
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(((it.rotation || 0) * Math.PI) / 180);
+
+      // Selection outline box
+      if (isSelected) {
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(-22, -22, 44, 44);
+        ctx.setLineDash([]);
+      }
+
+      // Draw Blueprint Symbols
+      if (it.type === 'TREE') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fillStyle = isSelected ? '#34d399' : '#166534';
+        ctx.fill();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (it.type === 'FLOWER') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fillStyle = isSelected ? '#f472b6' : '#be185d';
+        ctx.fill();
+      } else {
+        ctx.fillStyle = isSelected ? '#06b6d4' : '#3f3f46';
+        ctx.fillRect(-15, -15, 30, 30);
+        ctx.strokeStyle = isSelected ? '#22d3ee' : '#a1a1aa';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-15, -15, 30, 30);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(it.type.substring(0, 5), 0, 3);
+      }
+
+      ctx.restore();
+    });
+  }
+
+  private notifyStateChange() {
+    if (this.onStateChangeCallback) {
+      this.onStateChangeCallback();
+    }
+  }
+}

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>WebCAD Pro - Meus Projetos</title>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="stylesheet" href="./css/style_landing.css">
+</head>
+
+<body>
+
+    <nav style="position: absolute;">
+        <div class="logo"><span class="material-icons">architecture</span> WebCAD Pro</div>
+
+        <div class="nav-links">
+            <div class="lang-switch">
+                <button class="lang-opt" id="lang-pt" onclick="setLanguage('pt')">PT</button>
+                <button class="lang-opt" id="lang-en" onclick="setLanguage('en')">EN</button>
+            </div>
+
+            <button class="secondary-btn" onclick="logout()" data-i18n="dash_logout">Sair</button>
+        </div>
+    </nav>
+
+    <div class="page-container" style="justify-content: flex-start; padding-top: 100px;">
+        <div class="projects-container">
+            <div class="projects-header">
+                <h1 data-i18n="dash_title">Meus Projetos</h1>
+            </div>
+
+            <div class="projects-grid" id="grid">
+                <div class="project-card new-card" onclick="createNew()">
+                    <span class="material-icons">add_circle</span>
+                    <span data-i18n="dash_new">Novo Projeto</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="./js/lang.js"></script>
+    <script>
+        function loadProjects() {
+            const projects = JSON.parse(localStorage.getItem('webcad_projects') || '[]');
+            const grid = document.getElementById('grid');
+            const newBtn = grid.firstElementChild;
+            grid.innerHTML = '';
+            grid.appendChild(newBtn);
+
+            projects.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
+
+            projects.forEach(p => {
+                const date = new Date(p.lastModified).toLocaleDateString();
+                const div = document.createElement('div'); div.className = 'project-card';
+                div.innerHTML = `
+                    <div class="card-actions">
+                        <button class="action-btn btn-edit" title="Renomear" onclick="renameProject(event, '${p.id}')"><span class="material-icons" style="font-size:16px">edit</span></button>
+                        <button class="action-btn btn-del" title="Excluir" onclick="deleteProject(event, '${p.id}')"><span class="material-icons" style="font-size:16px">delete</span></button>
+                    </div>
+                    <div class="card-title">${p.name || 'Sem Título'}</div>
+                    <div class="card-thumb"><div class="mini-map"></div></div>
+                    <div class="card-date"><span class="material-icons" style="font-size:14px">schedule</span> ${date}</div>
+                `;
+                div.onclick = (e) => { if (!e.target.closest('.action-btn')) openProject(p.id); };
+                grid.appendChild(div);
+            });
+            setLanguage(localStorage.getItem('webcad_lang') || 'pt');
+        }
+
+        function createNew() {
+            const name = prompt("Nome do projeto:", "Novo Projeto");
+            if (!name) return;
+            const id = 'proj_' + Date.now();
+            const newProject = {
+                id: id,
+                name: name,
+                lastModified: new Date().toISOString(),
+                data: { chains: [], hostedObjs: [], texts: [], items: [], floors: [], titleBlock: { project: name } }
+            };
+            const projects = JSON.parse(localStorage.getItem('webcad_projects') || '[]');
+            projects.push(newProject);
+            localStorage.setItem('webcad_projects', JSON.stringify(projects));
+            openProject(id);
+        }
+
+        function renameProject(e, id) {
+            e.stopPropagation();
+            const projects = JSON.parse(localStorage.getItem('webcad_projects') || '[]');
+            const index = projects.findIndex(p => p.id === id);
+            if (index !== -1) {
+                const newName = prompt("Novo nome:", projects[index].name);
+                if (newName) {
+                    projects[index].name = newName;
+                    if (!projects[index].data) projects[index].data = {};
+                    if (!projects[index].data.titleBlock) projects[index].data.titleBlock = {};
+                    projects[index].data.titleBlock.project = newName;
+                    projects[index].lastModified = new Date().toISOString();
+                    localStorage.setItem('webcad_projects', JSON.stringify(projects));
+                    loadProjects();
+                }
+            }
+        }
+
+        function openProject(id) {
+            sessionStorage.setItem('currentProjectId', id);
+            window.location.href = 'app.html';
+        }
+
+        function deleteProject(e, id) {
+            e.stopPropagation();
+            if (confirm('Excluir este projeto permanentemente?')) {
+                let projects = JSON.parse(localStorage.getItem('webcad_projects') || '[]');
+                projects = projects.filter(p => p.id !== id);
+                localStorage.setItem('webcad_projects', JSON.stringify(projects));
+                loadProjects();
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('webcad_user');
+            window.location.href = 'index.html';
+        }
+
+        loadProjects();
+    </script>
+</body>
+
+</html>

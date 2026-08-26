@@ -1,0 +1,857 @@
+:root {
+    --primary: #2563eb;
+    /* Royal Blue */
+    --primary-glow: rgba(37, 99, 235, 0.5);
+    --accent: #00d2ff;
+    --dark-bg: #0f172a;
+    /* Slate 900 */
+    --panel-bg: rgba(30, 41, 59, 0.7);
+    /* Slate 800 with opacity */
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --text: #f8fafc;
+    --text-muted: #94a3b8;
+    --success: #10b981;
+    --danger: #ef4444;
+    --glass-blur: 16px;
+    --radius: 12px;
+}
+
+/* Force Material Icons visibility */
+.material-icons {
+    font-family: 'Material Icons';
+    font-weight: normal;
+    font-style: normal;
+    font-size: 24px;
+    display: inline-block;
+    line-height: 1;
+    text-transform: none;
+    letter-spacing: normal;
+    word-wrap: normal;
+    white-space: nowrap;
+    direction: ltr;
+    -webkit-font-smoothing: antialiased;
+}
+
+body {
+    margin: 0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--dark-bg);
+    color: var(--text);
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* O Canvas ocupa tudo */
+#app-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+}
+
+/* Painéis Flutuantes (Glassmorphism) */
+.panel {
+    position: absolute;
+    background: var(--panel-bg);
+    border-radius: var(--radius);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* --- BARRA DE FERRAMENTAS (Horizontal Topo) --- */
+#toolbar {
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    height: 52px;
+    flex-direction: row;
+    padding: 0 12px;
+    gap: 8px;
+    border-radius: 99px;
+    /* Pill shape */
+}
+
+#toolbar .separator {
+    width: 1px;
+    height: 28px;
+    background: var(--panel-border);
+    margin: 0 8px;
+}
+
+/* --- BIBLIOTECA (Lateral Direita) --- */
+/* --- BIBLIOTECA (Lateral Direita - FIXA) --- */
+#library {
+    position: absolute;
+    right: 20px;
+    top: 80px;
+    bottom: 20px;
+    width: 82px;
+    height: auto;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 8px;
+    gap: 12px;
+    overflow-y: auto;
+    backdrop-filter: blur(var(--glass-blur));
+    box-shadow: -4px 0 15px rgba(0, 0, 0, 0.2);
+    /* Custom Scrollbar */
+    scrollbar-width: thin;
+    scrollbar-color: var(--panel-border) transparent;
+}
+
+#library::-webkit-scrollbar {
+    width: 4px;
+}
+
+#library::-webkit-scrollbar-thumb {
+    background: var(--panel-border);
+    border-radius: 4px;
+}
+
+
+
+/* --- BOTÕES DO APP --- */
+.btn {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    position: relative;
+    /* overflow: hidden; Removed to debug icon clipping */
+}
+
+.btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.05);
+    opacity: 0;
+    transition: opacity 0.2s;
+    border-radius: inherit;
+}
+
+.btn:hover {
+    color: white;
+    transform: translateY(-1px);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.btn:hover::after {
+    opacity: 1;
+}
+
+.btn.active {
+    background: var(--primary);
+    color: white;
+    box-shadow: 0 0 15px var(--primary-glow);
+}
+
+.btn.danger:hover {
+    background: var(--danger);
+    color: white;
+    box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+}
+
+.btn.success:hover {
+    background: var(--success);
+    color: white;
+    box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+}
+
+.btn .material-icons {
+    font-size: 24px;
+}
+
+/* Categoria Labels na Library */
+.cat-label {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 16px;
+    margin-bottom: 8px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    text-align: center;
+    width: 100%;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    padding-bottom: 4px;
+}
+
+.panel .separator {
+    width: 60%;
+    height: 1px;
+    background: var(--panel-border);
+    margin: 6px 0;
+}
+
+/* --- BOTÃO SAIR (Fixo Topo Direito) --- */
+.logout-btn {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 200;
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--danger);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    padding: 8px 16px;
+    border-radius: 99px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    backdrop-filter: blur(10px);
+    transition: all 0.2s;
+}
+
+.logout-btn:hover {
+    background: var(--danger);
+    color: white;
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+    border-color: transparent;
+}
+
+/* --- STATUS & CONTROLES --- */
+#topbar {
+    position: absolute;
+    top: 30px;
+    left: 24px;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.badge {
+    background: rgba(37, 99, 235, 0.8);
+    color: white;
+    padding: 8px 16px;
+    border-radius: 99px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
+}
+
+#cam-controls {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 99px;
+    padding: 6px 20px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+    z-index: 50;
+    backdrop-filter: blur(var(--glass-blur));
+}
+
+.cam-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: 0.2s;
+}
+
+.cam-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    transform: scale(1.1);
+}
+
+.cam-divider {
+    width: 1px;
+    height: 24px;
+    background: var(--panel-border);
+}
+
+.controls-hint {
+    position: absolute;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.8);
+    padding: 8px 16px;
+    border-radius: 99px;
+    border: 1px solid var(--panel-border);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    pointer-events: none;
+    z-index: 4;
+    white-space: nowrap;
+    backdrop-filter: blur(4px);
+}
+
+/* --- CARIMBO --- */
+#title-block {
+    position: absolute;
+    bottom: 30px;
+    right: 30px;
+    width: 280px;
+    background: rgba(255, 255, 255, 0.95);
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 2px;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-family: 'Inter', monospace;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.tb-cell {
+    border: 1px solid #cbd5e1;
+    padding: 4px 8px;
+    font-size: 10px;
+    overflow: hidden;
+}
+
+.tb-cell.full {
+    grid-column: span 2;
+}
+
+.tb-label {
+    font-size: 8px;
+    color: #64748b;
+    display: block;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+
+.tb-input {
+    width: 100%;
+    border: none;
+    font-weight: 500;
+    outline: none;
+    font-size: 12px;
+    background: transparent;
+    color: #334155;
+    font-family: inherit;
+}
+
+/* --- MODAL & TOAST --- */
+#toast {
+    position: absolute;
+    bottom: 140px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #1e293b;
+    color: white;
+    padding: 12px 24px;
+    border-radius: 99px;
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    font-weight: 500;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 100;
+    pointer-events: none;
+}
+
+#toast.visible {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+}
+
+#toast.success {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: var(--success);
+    color: #6ee7b7;
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
+}
+
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.9);
+    z-index: 200;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(8px);
+}
+
+.modal-overlay.open {
+    display: flex;
+    animation: fadeIn 0.3s ease;
+}
+
+.modal-box {
+    background: #1e293b;
+    padding: 32px;
+    border-radius: 20px;
+    width: 340px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--panel-border);
+    text-align: center;
+    transform: scale(0.9);
+    animation: modalPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.modal-box h3 {
+    margin-top: 0;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-weight: 600;
+}
+
+.modal-box p {
+    color: var(--text-muted);
+    margin-bottom: 30px;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+}
+
+.modal-btn {
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    flex: 1;
+    transition: 0.2s;
+}
+
+.modal-btn.cancel {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--panel-border);
+}
+
+.modal-btn.cancel:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: white;
+}
+
+.modal-btn.confirm {
+    background: var(--danger);
+    color: white;
+    box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);
+}
+
+.modal-btn.confirm:hover {
+    background: #dc2626;
+    transform: translateY(-2px);
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes modalPop {
+    to {
+        transform: scale(1);
+    }
+}
+
+/* IMPRESSÃO */
+@media print {
+
+    .no-print,
+    #toolbar,
+    #library,
+    #topbar,
+    .logout-btn,
+    #cam-controls,
+    .controls-hint,
+    #ai-fab {
+        display: none !important;
+    }
+
+    @page {
+        size: landscape;
+        margin: 0;
+    }
+
+    body {
+        background: white;
+        color: black;
+        margin: 0;
+        padding: 0;
+    }
+
+    #app-container {
+        display: block !important;
+        width: 100vw;
+        height: 100vh;
+        position: relative;
+        overflow: hidden;
+        background: white;
+    }
+
+    canvas {
+        width: 100%;
+        height: 90%;
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 0;
+    }
+
+    #title-block {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100% !important;
+        height: auto;
+        background: white !important;
+        color: black !important;
+        border-top: 2px solid #000;
+        z-index: 9999;
+        display: grid;
+        grid-template-columns: 2fr 2fr 1fr 1fr 0.5fr 0.5fr;
+        box-shadow: none;
+        margin: 0;
+    }
+
+    .tb-cell {
+        border: 1px solid #000;
+        padding: 5px;
+        font-size: 9pt;
+    }
+
+    .tb-input {
+        color: black !important;
+        font-size: 10pt;
+    }
+}
+
+/* --- AI ASSISTANT (PREMIUM) --- */
+#ai-fab {
+    position: fixed;
+    bottom: 10px;
+    right: 60px;
+    z-index: 9999;
+    width: 46px;
+    height: 46px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    box-shadow: 0 10px 30px rgba(0, 210, 255, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+#ai-fab:hover {
+    transform: scale(1.05) rotate(5deg);
+    box-shadow: 0 15px 40px rgba(0, 210, 255, 0.4);
+}
+
+#ai-fab .material-icons {
+    font-size: 28px;
+    color: white;
+}
+
+#ai-window {
+    display: none;
+    position: fixed;
+    bottom: 100px;
+    right: 30px;
+    width: 360px;
+    height: 500px;
+    background: rgba(15, 23, 42, 0.85);
+    /* Darker slate */
+    backdrop-filter: blur(24px);
+    border-radius: 24px;
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+    z-index: 9999;
+    flex-direction: column;
+    overflow: hidden;
+    transform-origin: bottom right;
+}
+
+#ai-window.open {
+    display: flex;
+    animation: expandWindow 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+/* Header Moderno */
+.ai-header {
+    padding: 20px;
+    border-bottom: 1px solid var(--panel-border);
+    background: rgba(255, 255, 255, 0.02);
+    color: white;
+    font-weight: 600;
+    font-size: 1rem;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.ai-header span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ai-header .material-icons {
+    color: var(--accent);
+}
+
+/* Área de Mensagens */
+.ai-messages {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    background: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--panel-border) transparent;
+}
+
+/* Bolhas de Mensagem */
+.msg {
+    padding: 12px 18px;
+    border-radius: 18px;
+    font-size: 0.9rem;
+    max-width: 85%;
+    line-height: 1.6;
+    animation: slideUp 0.3s ease-out;
+    position: relative;
+    font-weight: 400;
+}
+
+.msg.user {
+    background: var(--primary);
+    color: white;
+    align-self: flex-end;
+    border-bottom-right-radius: 4px;
+    box-shadow: 0 4px 15px rgba(37, 99, 235, 0.2);
+}
+
+.msg.ai {
+    background: #334155;
+    color: #f1f5f9;
+    align-self: flex-start;
+    border-bottom-left-radius: 4px;
+    border: 1px solid var(--panel-border);
+}
+
+/* Input Area */
+.ai-input-area {
+    padding: 20px;
+    border-top: 1px solid var(--panel-border);
+    display: flex;
+    gap: 12px;
+    background: rgba(0, 0, 0, 0.2);
+    align-items: center;
+}
+
+.ai-input {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--panel-border);
+    border-radius: 99px;
+    padding: 14px 20px;
+    color: white;
+    outline: none;
+    font-size: 0.95rem;
+    transition: 0.2s;
+    font-family: inherit;
+}
+
+.ai-input:focus {
+    border-color: var(--accent);
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 0 0 2px rgba(0, 210, 255, 0.1);
+}
+
+.mic-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--panel-border);
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.2s;
+}
+
+.mic-btn:hover {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+    transform: scale(1.1);
+}
+
+/* Animações */
+@keyframes expandWindow {
+    from {
+        opacity: 0;
+        transform: scale(0.9) translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* --- PAINEL DE PROPRIEDADES --- */
+#properties-panel {
+    /* 1. Definir layout Flex Vertical */
+    display: flex;
+    flex-direction: column;
+
+    /* 2. Restrições de Altura */
+    max-height: calc(100vh - 150px); /* Altura máxima da tela menos margens */
+    min-height: 100px; /* Altura mínima para não "sumir" se estiver vazio */
+    width: 240px;      /* Largura fixa */
+
+    /* 3. Estilo Visual */
+    background-color: var(--ui-panel); /* Usa a variável do tema */
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    z-index: 100;
+
+    /* 4. IMPORTANTE: Impede que filhos vazem para fora da borda arredondada */
+    overflow: hidden; 
+    
+    /* 5. Posicionamento (ajuste conforme sua preferência) */
+    position: absolute; 
+    left: 20px; 
+    top: 80px;
+}
+
+/* Header do Painel (O título "Propriedades") */
+#properties-panel > div:first-child {
+    /* O Header não deve encolher nem crescer */
+    flex: 0 0 auto; 
+    padding: 10px;
+    border-bottom: 1px solid var(--ui-border);
+    background-color: rgba(0,0,0,0.1); /* Ligeiramente mais escuro */
+    font-weight: bold;
+    color: var(--text-color);
+    text-align: center;
+}
+
+/* Área de Conteúdo (Onde vai o Scroll) */
+#prop-content {
+    /* Ocupa todo o espaço sobrando */
+    flex: 1 1 auto;
+    
+    /* Permite encolher abaixo do tamanho do conteúdo (ativa o scroll) */
+    min-height: 0;
+    
+    /* Configura o Scroll */
+    overflow-y: auto;
+    overflow-x: hidden;
+    
+    /* Espaçamento interno */
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+
+/* --- ESTILO DA BARRA DE ROLAGEM (SCROLLBAR) --- */
+
+/* Funciona no Chrome, Edge e Safari */
+#prop-content::-webkit-scrollbar {
+    width: 8px; /* Largura da barra vertical */
+}
+
+#prop-content::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.2); /* Cor do fundo do trilho */
+    border-radius: 4px;
+}
+
+#prop-content::-webkit-scrollbar-thumb {
+    background-color: #555; /* Cor da barra em si */
+    border-radius: 4px;     /* Bordas arredondadas */
+    border: 2px solid transparent; /* Cria um respiro interno */
+    background-clip: content-box;
+}
+
+#prop-content::-webkit-scrollbar-thumb:hover {
+    background-color: #888; /* Cor quando passa o mouse */
+}

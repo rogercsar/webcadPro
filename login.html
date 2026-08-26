@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>WebCAD Pro - Login</title>
+    <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body>
+    <div class="page-container auth-page">
+        <div style="position: absolute; top: 20px; right: 20px; z-index: 10;">
+            <div class="lang-switch">
+                <button class="lang-opt" id="lang-pt" onclick="setLanguage('pt')">PT</button>
+                <button class="lang-opt" id="lang-en" onclick="setLanguage('en')">EN</button>
+            </div>
+        </div>
+
+        <div class="auth-box">
+            <h2 style="color:white; margin-top:0;" data-i18n="auth_login_title">Acessar</h2>
+            <div class="input-group"><input type="email" id="email" value="arquiteto@webcad.com"
+                    data-i18n-place="auth_email_place" placeholder="Email"></div>
+            <div class="input-group"><input type="password" value="123456" data-i18n-place="auth_pass_place"
+                    placeholder="Senha"></div>
+            <button class="auth-btn" onclick="login()" data-i18n="auth_btn_login">Entrar</button>
+            <a href="cadastro.html" class="btn-link" data-i18n="auth_no_account">Não tem conta? Cadastre-se</a>
+            <br>
+            <a href="index.html" class="btn-link" style="color:#666; font-size:0.8rem; margin-top: 30px;"
+                data-i18n="auth_back">← Voltar</a>
+        </div>
+    </div>
+    <script src="./js/lang.js"></script>
+    <script>
+        function login() { localStorage.setItem('webcad_user', document.getElementById('email').value); window.location.href = 'projects.html'; }
+    </script>
+</body>
+
+</html>

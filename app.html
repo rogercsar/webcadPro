@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebCAD Pro</title>
+
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="./css/style_app.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+    <!-- Scripts para Pós-Processamento (SSAO) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/DepthLimitedBlurShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/SimplexNoise.js"></script>
+
+    <!-- Estilos para a barra de ferramentas com menus -->
+    <style>
+        #toolbar {
+            padding: 4px;
+            gap: 4px;
+        }
+
+        #toolbar .btn {
+            padding: 4px 8px;
+        }
+
+        #toolbar .btn .material-icons {
+            font-size: 18px;
+        }
+
+        /* Estilos para Dropdown */
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-toggle {
+            background-color: transparent;
+            color: white;
+            padding: 6px 12px;
+            font-size: 13px;
+            border: none;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            background-color: #2d2d2d;
+            min-width: 180px;
+            box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.5);
+            z-index: 101;
+            border-radius: 4px;
+            border: 1px solid #444;
+            padding: 5px 0;
+            list-style: none;
+            margin: 0;
+        }
+
+        .dropdown-menu li {
+            position: relative; /* Garante que o submenu nasça ao lado deste item específico */
+        }
+
+        .dropdown-menu .submenu {
+            display: none;
+            position: absolute;
+            left: 100%;
+            margin-left: -2px; /* Cria uma pequena sobreposição para o mouse não escapar */
+            top: -5px; /* Alinha com o item pai */
+            background-color: #2d2d2d;
+            min-width: 180px;
+            box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.5);
+            z-index: 102;
+            border-radius: 4px;
+            border: 1px solid #444;
+            list-style: none;
+            padding: 5px 0;
+            margin-top: 0; margin-bottom: 0;
+        }
+
+        .dropdown-menu a {
+            color: #ccc;
+            padding: 8px 16px;
+            text-decoration: none;
+            display: block;
+            font-size: 13px;
+        }
+        
+        .dropdown-menu a.has-submenu {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .dropdown-menu a:hover {
+            background-color: #007acc;
+            color: white;
+        }
+
+        /* Mostra o submenu ao passar o mouse */
+        .dropdown-menu li:hover > .submenu {
+            display: block;
+        }
+
+
+        .dropdown:hover .dropdown-menu {
+            display: block;
+        }
+
+        #toolbar .btn .material-icons {
+            font-size: 18px;
+            /* Reduz ainda mais o tamanho do ícone */
+        }
+
+        /* Estilo específico para o botão de voltar no modal 3D */
+        .modal-back-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 210;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            width: auto; /* Garante que o botão não ocupe a largura toda */
+        }
+
+        /* Ajustes no Carimbo de Plotagem */
+        #title-block {
+            right: auto !important; /* Remove o posicionamento à direita */
+            left: 10px;
+            bottom: 4px;
+            width: 280px; /* Reduz a largura */
+            font-size: 0.5em; /* Reduz o tamanho da fonte */
+        }
+
+        /* Ajustes na Barra de Objetos (Library) */
+        #library {
+            width: 70px; /* Reduz a largura da barra */
+        }
+        #library .btn {
+            width: 30px; /* Reduz o tamanho do botão */
+            height: 34px;
+        }
+        #library .btn .material-icons {
+            font-size: 20px; /* Reduz o tamanho do ícone */
+        }
+        #library .cat-label {
+            font-size: 0.6em; /* Reduz o tamanho da fonte da categoria */
+            white-space: nowrap; /* Impede que o texto quebre a linha */
+            margin-top: 4px;
+            margin-bottom: 4px;
+        }
+
+    </style>
+
+</head>
+
+<body>
+    <script>if (!localStorage.getItem('webcad_user')) window.location.href = 'login.html';</script>
+
+    <div id="toast"><span class="material-icons">check_circle</span> <span id="toast-msg">Mensagem</span></div>
+
+    <div id="modal-overlay" class="modal-overlay">
+        <div class="modal-box">
+            <h3 data-i18n="modal_title"><span class="material-icons" style="color:#e81123">logout</span> Sair do
+                Projeto?</h3>
+            <p data-i18n="modal_desc">Alterações não salvas serão perdidas.</p>
+            <div class="modal-actions">
+                <button class="modal-btn cancel" onclick="closeModal()" data-i18n="modal_stay">Ficar</button>
+                <button class="modal-btn confirm" onclick="confirmLogout()" data-i18n="modal_leave">Sair</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE RELATÓRIO BIM (NOVO) -->
+    <div id="modal-bim-report" class="modal-overlay" style="display:none;">
+        <div class="modal-box" style="max-width: 800px; width: 90%; max-height: 90vh; display:flex; flex-direction:column;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3><span class="material-icons" style="color:#00d2ff">analytics</span> Relatório Quantitativo & Orçamento</h3>
+                <button class="btn" onclick="document.getElementById('modal-bim-report').style.display='none'"><span class="material-icons">close</span></button>
+            </div>
+            
+            <div id="bim-report-content" style="flex:1; overflow-y:auto; background:#222; padding:15px; border-radius:4px; font-family: monospace; color:#ddd;">
+                <!-- Conteúdo gerado via JS -->
+            </div>
+
+            <div class="modal-actions" style="margin-top: 15px; justify-content: flex-end;">
+                <button class="modal-btn" onclick="exportBIMCSV(chains, chainProperties, hostedObjs, floors, items)" style="background:#2d2d2d; border:1px solid #555;">
+                    <span class="material-icons" style="font-size:16px; vertical-align:middle; margin-right:5px;">download</span> CSV
+                </button>
+                <button class="modal-btn confirm" onclick="printBIMReport()">
+                    <span class="material-icons" style="font-size:16px; vertical-align:middle; margin-right:5px;">print</span> Imprimir
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE AJUDA (NOVO) -->
+    <div id="modal-help" class="modal-overlay" style="display:none;">
+        <div class="modal-box" style="max-width: 500px;">
+            <h3><span class="material-icons" style="color:#A5C9FF">help_outline</span> Comandos e Atalhos</h3>
+            <ul class="help-list" style="margin-bottom: 20px;">
+                <li><strong>Mover Canvas:</strong> Botão do meio (scroll) do mouse.</li>
+                <li><strong>Zoom:</strong> Roda (scroll) do mouse.</li>
+                <li><strong>Seleção Múltipla:</strong> Segure 'Shift' + Clique.</li>
+                <li><strong>Girar Objeto:</strong> Selecione e pressione 'R'.</li>
+                <li><strong>Deletar Objeto:</strong> Selecione e pressione 'Delete'.</li>
+                <li><strong>Copiar / Colar:</strong> Ctrl+C / Ctrl+V.</li>
+                <li><strong>Agrupar / Desagrupar:</strong> Ctrl+G / Ctrl+Shift+G.</li>
+                <li><strong>Salvar / Desfazer:</strong> Ctrl+S / Ctrl+Z.</li>
+            </ul>
+            <a href="help.html" target="_blank" class="btn-link" style="font-size: 0.9rem; color: #ccc; padding-bottom: 30px;">Ver todos os comandos</a>
+            <div class="modal-actions">
+                <button style="margin-top: 20px;" class="modal-btn confirm" onclick="document.getElementById('modal-help').style.display='none'">
+                    Entendi
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="modal-3d"
+        style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#1a1a1a; z-index:200;">
+        <button class="btn modal-back-btn" onclick="close3D()"><span class="material-icons">arrow_back</span>
+            Voltar</button> <!-- Removida a classe 'logout-btn' para evitar conflito de estilo -->
+        <div id="canvas-3d-container" style="width:100%; height:100%;"></div>
+        <div id="light-control"
+            style="position:absolute; top:20px; right:20px; z-index:210; background:rgba(0,0,0,0.5); padding:10px; border-radius:5px; color:white; font-family:sans-serif; display:flex; align-items:center; gap:10px;">
+            <span class="material-icons">light_mode</span>
+            <input type="range" min="0.1" max="2.0" value="1.0" step="0.1" id="light-slider" oninput="adjustLight(this.value)">
+        </div>
+        <div id="section-control"
+            style="position:absolute; top:80px; right:20px; z-index:210; background:rgba(0,0,0,0.5); padding:10px; border-radius:5px; color:white; font-family:sans-serif; display:flex; flex-direction:column; gap:5px;">
+            <div style="display:flex; align-items:center; gap: 10px;">
+                <span class="material-icons">content_cut</span>
+                <span style="font-size:12px;">Plano de Corte</span>
+                <input type="checkbox" id="chk-section" onchange="toggleSectionPlane(this.checked)">
+            </div>
+            <div id="section-options" style="display:none; margin-top:5px; flex-direction:column; gap:5px;">
+                <div style="display:flex; gap:5px; justify-content: space-between;">
+                    <button onclick="setSectionAxis('x')" style="cursor:pointer; background:#444; color:white; border:1px solid #666; padding:2px 8px; border-radius:3px; font-size:10px;">X</button>
+                    <button onclick="setSectionAxis('y')" style="cursor:pointer; background:#444; color:white; border:1px solid #666; padding:2px 8px; border-radius:3px; font-size:10px;">Y</button>
+                    <button onclick="setSectionAxis('z')" style="cursor:pointer; background:#444; color:white; border:1px solid #666; padding:2px 8px; border-radius:3px; font-size:10px;">Z</button>
+                    <button onclick="invertSectionPlane()" style="cursor:pointer; background:#444; color:white; border:1px solid #666; padding:2px 8px; border-radius:3px; font-size:10px;" title="Inverter">INV</button>
+                    <button onclick="resetSectionPlane()" style="cursor:pointer; background:#444; color:white; border:1px solid #666; padding:2px 8px; border-radius:3px; font-size:10px;" title="Resetar">RST</button>
+                    <button onclick="toggleSectionScan()" style="cursor:pointer; background:#444; color:white; border:1px solid #666; padding:2px 8px; border-radius:3px; font-size:10px;" title="Animar Scan"><span class="material-icons" style="font-size:12px; vertical-align:middle;">play_arrow</span></button>
+                </div>
+                <input type="range" min="-500" max="500" value="0" step="5" id="section-slider" oninput="updateSectionPlane(this.value)" style="width:100%;">
+                <div style="display:flex; align-items:center; gap: 5px;">
+                    <span style="font-size:10px;">Cor:</span>
+                    <input type="color" value="#ff0000" oninput="updateSectionColor(this.value)" style="width:100%; height:20px; border:none; padding:0; cursor:pointer;">
+                </div>
+            </div>
+        </div>
+        <div
+            style="position:absolute; bottom:20px; left:20px; color:white; font-family:sans-serif; font-size:12px; opacity:0.7; pointer-events:none; background:rgba(0,0,0,0.5); padding:5px 10px; border-radius:4px;">
+            Botão Esq: Girar • Botão Dir: Mover • Scroll: Zoom
+        </div>
+    </div>
+
+    <div id="app-container">
+        <canvas id="cadCanvas"></canvas>
+
+
+        <div id="topbar" class="no-print"><span class="badge" id="statusBadge">Pronto</span></div>
+
+        <div id="toolbar" class="panel no-print">
+            <!-- Ações rápidas -->
+            <button class="btn" onclick="undo()" data-i18n-title="tool_undo"><span
+                    class="material-icons">undo</span></button>
+            <button class="btn" onclick="redo()" data-i18n-title="tool_redo"><span
+                    class="material-icons">redo</span></button>
+            <div class="separator"></div>
+
+            <!-- Menu Arquivo -->
+            <div class="dropdown">
+                <button class="dropdown-toggle">Arquivo</button>
+                <div class="dropdown-menu">
+                    <a href="#" onclick="saveProject()">Salvar</a>
+                    <a href="#" onclick="document.getElementById('fileInput').click()">Abrir / Importar</a>
+                    <a href="#" onclick="exportDXF()">Exportar DXF</a>
+                    <a href="#" onclick="export3DModel()">Exportar 3D (GLB)</a>
+                    <a href="#" onclick="printProject()">Imprimir</a>
+                    <a href="#" onclick="clearProject()" style="color:#e81123;">Limpar Projeto</a>
+                </div>
+            </div>
+
+            <!-- Menu Visualizar -->
+            <div class="dropdown">
+                <button class="dropdown-toggle">Visualizar</button>
+                <div class="dropdown-menu">
+                    <a href="#" onclick="open3D()">Vista 3D</a>
+                    <a href="#" onclick="toggleObjectBar()" style="display: flex; align-items: center;">
+                        <span id="obj-bar-vis-icon" class="material-icons" style="font-size: 16px; margin-right: 10px;">visibility</span>Barra de Objetos
+                    </a>
+                    <a href="#" onclick="document.getElementById('modal-help').style.display='flex'">Ajuda</a>
+                </div>
+            </div>
+
+            <!-- Menu Ferramentas -->
+            <div class="dropdown">
+                <button class="dropdown-toggle">Ferramentas</button>
+                <div class="dropdown-menu">
+                    <a href="#" onclick="setTool('SELECT')">Selecionar / Mover</a>
+                    <a href="#" onclick="setTool('WALL')">Parede</a>
+                    <a href="#" onclick="setTool('ROOF')">Telhado</a>
+                    <a href="#" onclick="setTool('TEXT')">Texto</a>
+                    <a href="#" onclick="setTool('ERASER')">Borracha</a>
+                    <a href="#" onclick="setTool('EXTEND')">Estender Parede</a>
+                    <a href="#" onclick="setTool('SPLIT')">Quebrar Parede</a>
+                    <a href="#" onclick="setTool('TRIM')">Aparar Parede</a>
+                    <a href="#" onclick="setTool('CURVE')">Curvar Parede</a>
+                    <a href="#" onclick="setTool('AREA')">Calcular Área</a>
+                    <a href="#" onclick="setTool('RULER')">Medir (Régua)</a>
+                    <a href="#" onclick="setTool('WIRE')">Fiação Elétrica</a>
+                    <a href="#" onclick="setTool('PIPE')">Tubulação Hidráulica</a>
+                </div>
+            </div>
+
+            <!-- Menu Opções -->
+            <div class="dropdown">
+                <button class="dropdown-toggle">Opções</button>
+                <ul class="dropdown-menu">
+                    <li><a href="#" onclick="rotateSelection()">Girar Seleção</a></li>
+                    <li>
+                        <a href="#" class="has-submenu">Alinhar
+                            <span class="material-icons" style="font-size: 16px;">arrow_right</span>
+                        </a>
+                        <ul class="submenu">
+                            <li><a href="#" onclick="alignSelection('left')">Alinhar à Esquerda</a></li>
+                            <li><a href="#" onclick="alignSelection('right')">Alinhar à Direita</a></li>
+                            <li><a href="#" onclick="alignSelection('top')">Alinhar ao Topo</a></li>
+                            <li><a href="#" onclick="alignSelection('bottom')">Alinhar à Base</a></li>
+                            <li><a href="#" onclick="alignSelection('h-center')">Centralizar na Horizontal</a></li>
+                            <li><a href="#" onclick="alignSelection('v-center')">Centralizar na Vertical</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="#" onclick="toggleOption('grid')">Alternar Grade</a></li>
+                    <li><a href="#" onclick="toggleOption('dims')">Alternar Cotas</a></li>
+                    <li><a href="#" onclick="toggleLayerPanel()">Painel de Camadas</a></li>
+                </ul>
+            </div>
+
+            <!-- Menu BIM -->
+            <div class="dropdown">
+                <button class="dropdown-toggle">BIM</button>
+                <ul class="dropdown-menu">
+                    <li><a href="#" onclick="generateBIMReport(chains, chainProperties, hostedObjs, floors, items)">Relatório Quantitativo</a></li>
+                    <li><a href="#" onclick="analyzeStructure(objects)">Analisar Estrutura</a></li>
+                    <li><a href="#" onclick="detectClashes(objects)">Detectar Conflitos</a></li>
+                </ul>
+            </div>
+
+            <!--<div class="separator"></div>-->
+
+            <!-- Botões de ferramentas principais para acesso rápido (opcional, pode ser removido se preferir só menus)-->
+            <div class="separator"></div>
+            <button class="btn active" id="btnSelect" onclick="setTool('SELECT')" data-i18n-title="tool_select"><span
+                    class="material-icons">open_with</span></button>
+            <button class="btn" id="btnWall" onclick="setTool('WALL')" data-i18n-title="tool_wall"><span
+                    class="material-icons">grid_view</span></button>
+            <button class="btn" id="btnText" onclick="setTool('TEXT')" data-i18n-title="tool_text"><span
+                    class="material-icons">title</span></button>
+            <button class="btn danger" id="btnEraser" onclick="setTool('ERASER')" data-i18n-title="tool_eraser"><span
+                    class="material-icons">delete_sweep</span></button>
+            <button class="btn" onclick="toggleAI()" data-i18n-title="tool_ai" title="Assistente IA"><span class="material-icons">auto_awesome</span></button>
+        </div>
+
+        <!-- PAINEL DE PROPRIEDADES (NOVO) -->
+        <div id="properties-panel" class="panel no-print">
+            <div class="prop-header">Propriedades</div>
+            <div id="prop-content">
+            </div>
+        </div>
+
+        <div id="library" class="panel no-print"
+            style="position:absolute; right:20px; top:80px; bottom:20px; width:72px; overflow-y:auto; display:flex; flex-direction:column; align-items:center;">
+            <div class="cat-label" data-i18n="cat_structure">Obra</div>
+            <button class="btn" id="btnDoor" onclick="setTool('DOOR')" title="Porta"><span
+                    class="material-icons">meeting_room</span></button>
+            <button class="btn" id="btnWindow" onclick="setTool('WINDOW')" title="Janela"><span
+                    class="material-icons">window</span></button>
+            <button class="btn" id="btnArch" onclick="setTool('ARCH')" title="Arco/Abertura"><span
+                    class="material-icons">sensor_door</span></button>
+            <button class="btn" id="btnOutlet" onclick="setTool('OUTLET')" title="Ponto Elétrico"><span
+                    class="material-icons">electrical_services</span></button>
+
+            <div class="separator"></div>
+
+            <div class="cat-label" data-i18n="cat_floors">Pisos</div>
+            <button class="btn" id="btnFloorWood" onclick="setFloorTool('WOOD')" title="Piso de Madeira"><span
+                    class="material-icons">deck</span></button>
+            <button class="btn" id="btnFloorTile" onclick="setFloorTool('TILE')" title="Piso Frio"><span
+                    class="material-icons">grid_on</span></button>
+
+            <div class="separator"></div>
+
+            <div class="cat-label" data-i18n="cat_furniture">Móvel</div>
+            <button class="btn" id="btnBed" onclick="setItemTool('BED')" title="Cama"><span
+                    class="material-icons">bed</span></button>
+            <button class="btn" id="btnWardrobe" onclick="setItemTool('WARDROBE')" title="Guarda-Roupa"><span
+                    class="material-icons">door_sliding</span></button>
+            <button class="btn" id="btnSofa" onclick="setItemTool('SOFA')" title="Sofá"><span
+                    class="material-icons">weekend</span></button>
+            <button class="btn" id="btnTv" onclick="setItemTool('TV')" title="Rack com TV"><span
+                    class="material-icons">tv</span></button>
+            <button class="btn" id="btnTable" onclick="setItemTool('TABLE')" title="Mesa"><span
+                    class="material-icons">table_restaurant</span></button>
+
+            <div class="separator"></div>
+
+            <div class="cat-label" data-i18n="cat_bath">Banho</div>
+            <button class="btn" id="btnToilet" onclick="setItemTool('TOILET')" title="Vaso Sanitário"><span
+                    class="material-icons">wc</span></button>
+            <button class="btn" id="btnShower" onclick="setItemTool('SHOWER')" title="Box/Chuveiro"><span
+                    class="material-icons">shower</span></button>
+            <button class="btn" id="btnSink" onclick="setItemTool('SINK_KITCHEN')" title="Pia"><span
+                    class="material-icons">countertops</span></button>
+            <button class="btn" id="btnStove" onclick="setItemTool('STOVE')" title="Fogão"><span
+                    class="material-icons">kitchen</span></button>
+            <button class="btn" id="btnFridge" onclick="setItemTool('FRIDGE')" title="Geladeira"><span
+                    class="material-icons">ac_unit</span></button>
+
+            <div class="separator"></div>
+
+            <div class="cat-label">Elétrica</div>
+            <button class="btn" onclick="setTool('WIRE')" title="Fiação"><span
+                    class="material-icons">timeline</span></button>
+            <button class="btn" onclick="setTool('SWITCH')" title="Interruptor"><span
+                    class="material-icons">toggle_on</span></button>
+            <button class="btn" onclick="setTool('SOCKET')" title="Tomada"><span
+                    class="material-icons">power</span></button>
+            <button class="btn" onclick="setItemTool('LAMP')" title="Lâmpada"><span
+                    class="material-icons">lightbulb</span></button>
+
+            <div class="separator"></div>
+
+            <div class="cat-label">Hidráulica</div>
+            <button class="btn" onclick="setTool('PIPE')" title="Tubulação"><span
+                    class="material-icons">water</span></button>
+            <button class="btn" onclick="setItemTool('VALVE')" title="Registro"><span
+                    class="material-icons">valve</span></button>
+            <button class="btn" onclick="setItemTool('TAP')" title="Torneira"><span
+                    class="material-icons">water_drop</span></button>
+        </div>
+    </div> <!-- Close #library -->
+
+    <div id="layer-panel" class="panel no-print"
+        style="display:none; position:absolute; right:70px; top:80px; width:200px; background:#1e1e1e; border:1px solid #444; border-radius:4px; padding:10px; z-index:100;">
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+            <span style="font-weight:bold; color:#fff;">Camadas</span>
+            <div class="cam-divider"></div>
+            <button class="cam-btn" onclick="camAction('reset')"><span
+                    class="material-icons">center_focus_strong</span></button>
+        </div>
+
+
+        <div id="layer-list" style="max-height:300px; overflow-y:auto; margin-bottom:10px;">
+            <!-- Layers populated by JS -->
+        </div>
+        <button class="btn" style="width:100%; justify-content:center;" onclick="addLayer()"><span
+                class="material-icons">add</span> Nova Camada</button>
+    </div>
+
+    <button class="logout-btn no-print" onclick="openLogoutModal()"><span class="material-icons">logout</span>
+        <span data-i18n="dash_logout">Sair</span></button>
+
+    <div id="title-block">
+        <div class="tb-cell full"><span class="tb-label">Projeto</span><input type="text" class="tb-input"
+                id="tb-project" value="RESIDÊNCIA UNIFAMILIAR"></div>
+        <div class="tb-cell full"><span class="tb-label">Conteúdo</span><input type="text" class="tb-input"
+                id="tb-content" value="PLANTA BAIXA - LAYOUT"></div>
+        <div class="tb-cell"><span class="tb-label">Autor</span><input type="text" class="tb-input" id="tb-author"
+                value="ARQ. VOCÊ"></div>
+        <div class="tb-cell"><span class="tb-label">Data</span><input type="text" class="tb-input" id="tb-date"
+                value="HOJE"></div>
+        <div class="tb-cell"><span class="tb-label">Escala</span><input type="text" class="tb-input" id="tb-scale"
+                value="1:50"></div>
+        <div class="tb-cell"><span class="tb-label">Folha</span><input type="text" class="tb-input" id="tb-sheet"
+                value="01/01"></div>
+    </div>
+
+    <input type="file" id="fileInput" accept=".json,.cad" onchange="loadProject(this)" style="display: none;">
+    </div>
+
+    <div id="ai-window">
+        <div class="ai-header">
+            <span><span class="material-icons"
+                    style="font-size:16px; vertical-align:middle; margin-right:5px; color:#00d2ff;">smart_toy</span>
+                <span data-i18n="ai_header">WebCAD AI</span></span>
+            <span class="material-icons" style="cursor:pointer; font-size:18px;" onclick="toggleAI()">close</span>
+        </div>
+
+        <div class="ai-messages" id="ai-msgs">
+            <div class="msg ai" data-i18n="ai_welcome">Olá! Eu sou sua assistente.</div>
+            <div class="msg ai" data-i18n="ai_instructions">Posso desenhar paredes ou inserir móveis.</div>
+
+            <div id="ai-typing" class="msg ai typing-indicator" style="display:none; width: fit-content;">
+                <span></span><span></span><span></span>
+            </div>
+        </div>
+
+        <div class="ai-input-area">
+            <button class="mic-btn" id="mic-btn" onclick="startListening()"><span
+                    class="material-icons">mic</span></button>
+            <input type="text" class="ai-input" id="ai-text" data-i18n-place="ai_input_place" placeholder="Digite..."
+                onkeypress="handleEnter(event)">
+            <button class="mic-btn" style="color:#00d2ff; border-color:rgba(0,210,255,0.3)" onclick="sendText()"><span
+                    class="material-icons">send</span></button>
+        </div>
+    </div>
+
+    <script src="./js/lang.js"></script>
+
+    <script>
+        window.addEventListener('error', function (e) {
+            console.error("Global Error:", e.message, "at", e.filename, ":", e.lineno);
+        });
+    </script>
+    <script>
+        function adjustLight(value) {
+            if (window.adjustSceneLight) {
+                window.adjustSceneLight(parseFloat(value));
+            }
+        }
+
+        // Funções para controle de Corte (Section Plane)
+        function toggleSectionPlane(active) {
+            document.getElementById('section-options').style.display = active ? 'flex' : 'none';
+            if (window.setSectionPlaneActive) window.setSectionPlaneActive(active);
+        }
+        function setSectionAxis(axis) {
+            if (window.setSectionPlaneAxis) window.setSectionPlaneAxis(axis);
+        }
+        function invertSectionPlane() {
+            if (window.invertSectionPlane) window.invertSectionPlane();
+        }
+        function updateSectionPlane(value) {
+            if (window.setSectionPlaneConstant) window.setSectionPlaneConstant(parseFloat(value));
+        }
+        function updateSectionColor(value) {
+            if (window.setSectionFillColor) window.setSectionFillColor(value);
+        }
+        function resetSectionPlane() {
+            document.getElementById('section-slider').value = 0;
+            if (window.resetSectionPlane) window.resetSectionPlane();
+        }
+        function toggleSectionScan() {
+            if (window.toggleSectionScan) window.toggleSectionScan();
+        }
+    </script>
+    <script src="./js/cad_main.js"></script>
+    <script src="./js/viewer3d.js"></script>
+    <script src="./js/ai.js"></script>
+    <script src="./js/bim.js"></script>
+</body>
+
+</html>
