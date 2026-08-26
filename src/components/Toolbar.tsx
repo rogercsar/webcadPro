@@ -25,7 +25,8 @@ import {
   FileText,
   Activity,
   ShieldAlert,
-  Upload
+  Upload,
+  Wand2
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
@@ -41,6 +42,7 @@ interface ToolbarProps {
   onOpenZoning: () => void;
   onOpenHelp: () => void;
   onOpenAi: () => void;
+  onOpenVectorizeSketch?: () => void;
   onClear: () => void;
   onToggleLibrary?: () => void;
   engine: CadCanvasEngine | null;
@@ -57,6 +59,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onOpenZoning,
   onOpenHelp,
   onOpenAi,
+  onOpenVectorizeSketch,
   onClear,
   onToggleLibrary,
   engine
@@ -543,6 +546,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           title="Assistente IA"
         >
           <Sparkles className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={onOpenVectorizeSketch}
+          className="px-2 py-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-800 text-purple-300 rounded font-semibold transition-colors flex items-center gap-1.5 text-xs"
+          title="Vetorizar Esboço / Planta Baixa AI (Image to 3D Walls)"
+        >
+          <Wand2 className="w-3.5 h-3.5 text-purple-400" />
+          <span className="hidden sm:inline">Vetorizar Esboço</span>
         </button>
       </div>
 

@@ -179,6 +179,22 @@ export class CadCanvasEngine {
     this.notifyStateChange();
   }
 
+  public injectVectorizedChains(newChains: WallChain[], clearExisting: boolean = false) {
+    if (clearExisting) {
+      this.chains = [];
+      this.chainProperties = {};
+      this.hostedObjs = [];
+    }
+    newChains.forEach((chain) => {
+      const idx = this.chains.length;
+      this.chains.push(chain);
+      this.chainProperties[idx] = { height: 2.8, thickness: 0.2 };
+    });
+    this.saveStateToHistory();
+    this.render();
+    this.notifyStateChange();
+  }
+
   public toggleLayerVisibility(layerId: string) {
     const layer = this.layers.find((l) => l.id === layerId);
     if (layer) {

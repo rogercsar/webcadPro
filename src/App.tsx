@@ -11,6 +11,7 @@ import { AiAssistantModal } from './components/AiAssistantModal';
 import { HelpModal } from './components/HelpModal';
 import { LayerPanel } from './components/LayerPanel';
 import { CustomDialog, DialogOptions } from './components/CustomDialog';
+import { SketchVectorizeModal } from './components/SketchVectorizeModal';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/AuthModal';
 import { Dashboard } from './components/Dashboard';
@@ -100,6 +101,7 @@ export const App: React.FC = () => {
   const [isBimReportOpen, setIsBimReportOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isVectorizeSketchOpen, setIsVectorizeSketchOpen] = useState(false);
   const [isLibraryVisible, setIsLibraryVisible] = useState(true);
   const [activeDialog, setActiveDialog] = useState<DialogOptions | null>(null);
 
@@ -406,6 +408,7 @@ export const App: React.FC = () => {
         onOpenZoning={() => setIsZoningOpen(true)}
         onOpenHelp={() => setIsHelpOpen(true)}
         onOpenAi={() => setIsAiOpen(true)}
+        onOpenVectorizeSketch={() => setIsVectorizeSketchOpen(true)}
         onClear={handleClear}
         onToggleLibrary={() => setIsLibraryVisible((prev) => !prev)}
         engine={engineRef.current}
@@ -461,6 +464,12 @@ export const App: React.FC = () => {
       />
 
       <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+
+      <SketchVectorizeModal
+        isOpen={isVectorizeSketchOpen}
+        onClose={() => setIsVectorizeSketchOpen(false)}
+        engine={engineRef.current}
+      />
 
       {/* Custom WebCAD Platform Dialog Modal (Replacing browser alert/prompt) */}
       <CustomDialog
