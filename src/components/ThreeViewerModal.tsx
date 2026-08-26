@@ -150,7 +150,9 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
       engine.hostedObjs,
       engine.floors,
       engine.items,
-      engine.wiresPipes
+      engine.wiresPipes,
+      'earth',
+      engine.roofs || []
     );
 
     scene.add(projectRoot);

@@ -35,7 +35,9 @@ export const App: React.FC = () => {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
-  const [activeProjectName, setActiveProjectName] = useState('Novo Projeto');
+  const [activeProjectName, setActiveProjectName] = useState<string>('Projeto Residencial 01');
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
 
   const [userProfile, setUserProfile] = useState<UserProfileData>({
     fullName: 'Usuário WebCAD',
@@ -97,7 +99,6 @@ export const App: React.FC = () => {
     }
   }, [currentView]);
 
-  const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
   const [splitMode, setSplitMode] = useState<'2d-only' | 'split' | '3d-only'>('split');
   const [splitOrientation, setSplitOrientation] = useState<'horizontal' | 'vertical'>('vertical');
   const [splitRatio, setSplitRatio] = useState<number>(0.5);
@@ -419,8 +420,9 @@ export const App: React.FC = () => {
       <Dashboard
         userProfile={userProfile}
         onUpdateUserProfile={(updated) => setUserProfile(updated)}
-        onOpenProject={(projData, name) => {
+        onOpenProject={(projData, name, id) => {
           if (name) setActiveProjectName(name);
+          setActiveProjectId(id || null);
           handleSetView('editor');
           if (projData && Object.keys(projData).length > 0) {
             setTimeout(() => {
@@ -428,6 +430,17 @@ export const App: React.FC = () => {
                 engineRef.current.loadProjectData(projData);
               }
             }, 150);
+          } else {
+            if (engineRef.current) {
+              engineRef.current.chains = [];
+              engineRef.current.chainProperties = {};
+              engineRef.current.hostedObjs = [];
+              engineRef.current.floors = [];
+              engineRef.current.items = [];
+              engineRef.current.wiresPipes = [];
+              engineRef.current.roofs = [];
+              engineRef.current.render();
+            }
           }
         }}
         onLogout={handleLogout}
@@ -472,10 +485,19 @@ export const App: React.FC = () => {
               hostedObjs: engineRef.current.hostedObjs,
               floors: engineRef.current.floors,
               items: engineRef.current.items,
-              wiresPipes: engineRef.current.wiresPipes
+              wiresPipes: engineRef.current.wiresPipes,
+              roofs: engineRef.current.roofs || []
             };
 
-            await saveUserProjectToStorage(activeProjectName, projectData);
+            const savedRecord = await saveUserProjectToStorage(
+              activeProjectName,
+              projectData,
+              activeProjectId || undefined
+            );
+
+            if (savedRecord?.id) {
+              setActiveProjectId(savedRecord.id);
+            }
 
             const jsonStr = JSON.stringify(projectData, null, 2);
             const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -486,8 +508,8 @@ export const App: React.FC = () => {
 
             setActiveDialog({
               type: 'alert',
-              title: 'Projeto Salvo com Sucesso',
-              message: `O projeto "${activeProjectName}" foi salvo no seu Perfil de Projetista e sincronizado no Supabase Cloud!`
+              title: 'Projeto Atualizado',
+              message: `As alterações no projeto "${activeProjectName}" foram salvas e atualizadas com sucesso no seu perfil!`
             });
           }
         }}

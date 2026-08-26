@@ -21,7 +21,7 @@ import { getUserProjectsFromStorage, deleteUserProjectFromStorage, SavedUserProj
 interface DashboardProps {
   userProfile?: UserProfileData;
   onUpdateUserProfile?: (updated: UserProfileData) => void;
-  onOpenProject: (projectData?: Partial<CadProject>, name?: string) => void;
+  onOpenProject: (projectData?: Partial<CadProject>, name?: string, id?: string) => void;
   onLogout: () => void;
 }
 
@@ -242,7 +242,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               projects.map((proj) => (
                 <div
                   key={proj.id}
-                  onClick={() => onOpenProject(proj.data, proj.name)}
+                  onClick={() => onOpenProject(proj.data, proj.name, proj.id)}
                   className="bg-zinc-900/80 border border-zinc-800 hover:border-cyan-500/50 p-5 rounded-xl flex flex-col justify-between cursor-pointer transition-all hover:-translate-y-1 hover:shadow-xl group select-none"
                 >
                   <div>

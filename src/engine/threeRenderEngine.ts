@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { WallChain, HostedObject, FloorPolygon, ItemObject, WireOrPipe, BimMetadata, Point2D } from '../lib/types';
+import { WallChain, HostedObject, FloorPolygon, ItemObject, WireOrPipe, BimMetadata, Point2D, RoofPolygon } from '../lib/types';
 
 export const WALL_H = 2.8;
 
@@ -624,7 +624,8 @@ export function build3DSceneObjects(
   floors: FloorPolygon[],
   items: ItemObject[],
   wiresPipes: WireOrPipe[] = [],
-  groundTerrain: GroundTerrainType = 'earth'
+  groundTerrain: GroundTerrainType = 'earth',
+  roofs: RoofPolygon[] = []
 ): THREE.Group {
   const rootGroup = new THREE.Group();
   rootGroup.name = 'WebCAD_Project_Root';
@@ -1055,7 +1056,155 @@ export function build3DSceneObjects(
     rootGroup.add(hostMesh);
   });
 
+  // 6. Build Roofs (Coberturas 3D de 4 Águas com Cumeeira e Beiral)
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0x9a3412,
+    roughness: 0.65,
+    metalness: 0.1
+  });
+
+  if (roofs && roofs.length > 0) {
+    roofs.forEach((rf) => {
+      const width = Math.abs(rf.x2 - rf.x1);
+      const depth = Math.abs(rf.y2 - rf.y1);
+      if (width < 0.1 || depth < 0.1) return;
+
+      const centerX = (rf.x1 + rf.x2) / 2;
+      const centerY = (rf.y1 + rf.y2) / 2;
+
+      const roofHeight = Math.max(0.8, Math.min(width, depth) * 0.35);
+      const roofGeo = buildHippedRoofGeometry(width, depth, roofHeight);
+
+      const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+      roofMesh.position.set(centerX, 2.8, -centerY);
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+
+      rootGroup.add(roofMesh);
+    });
+  } else {
+    // Automatic Roof Fallback: Generate roof over full building footprint if floors or walls exist
+    let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+
+    if (floors.length > 0) {
+      floors.forEach((f) => {
+        const fxMin = Math.min(f.x1, f.x2);
+        const fxMax = Math.max(f.x1, f.x2);
+        const fyMin = Math.min(f.y1, f.y2);
+        const fyMax = Math.max(f.y1, f.y2);
+        if (fxMin < bMinX) bMinX = fxMin;
+        if (fxMax > bMaxX) bMaxX = fxMax;
+        if (fyMin < bMinY) bMinY = fyMin;
+        if (fyMax > bMaxY) bMaxY = fyMax;
+      });
+    } else if (chains.length > 0) {
+      chains.forEach((ch) => {
+        ch.forEach((pt) => {
+          if (pt.x < bMinX) bMinX = pt.x;
+          if (pt.x > bMaxX) bMaxX = pt.x;
+          if (pt.y < bMinY) bMinY = pt.y;
+          if (pt.y > bMaxY) bMaxY = pt.y;
+        });
+      });
+    }
+
+    if (bMinX < bMaxX && bMinY < bMaxY) {
+      const width = bMaxX - bMinX;
+      const depth = bMaxY - bMinY;
+
+      if (width >= 2 && depth >= 2) {
+        const centerX = (bMinX + bMaxX) / 2;
+        const centerY = (bMinY + bMaxY) / 2;
+        const roofHeight = Math.max(1.0, Math.min(width, depth) * 0.32);
+
+        const roofGeo = buildHippedRoofGeometry(width, depth, roofHeight);
+        const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+        roofMesh.position.set(centerX, 2.8, -centerY);
+        roofMesh.castShadow = true;
+        roofMesh.receiveShadow = true;
+
+        rootGroup.add(roofMesh);
+      }
+    }
+  }
+
   return rootGroup;
+}
+
+/**
+ * Helper to build 3D Hipped Roof Geometry (Telhado 4 Águas com Cumeeira e Beiral de 50cm)
+ */
+function buildHippedRoofGeometry(width: number, depth: number, height: number): THREE.BufferGeometry {
+  const overhang = 0.5; // 50cm eave overhang
+  const w = width + overhang * 2;
+  const d = depth + overhang * 2;
+  const halfW = w / 2;
+  const halfD = d / 2;
+
+  let ridgeHalfLen = 0;
+  let isXLonger = true;
+
+  if (w >= d) {
+    ridgeHalfLen = (w - d) / 2;
+    isXLonger = true;
+  } else {
+    ridgeHalfLen = (d - w) / 2;
+    isXLonger = false;
+  }
+
+  let r1: [number, number, number];
+  let r2: [number, number, number];
+
+  if (isXLonger) {
+    r1 = [-ridgeHalfLen, height, 0];
+    r2 = [ridgeHalfLen, height, 0];
+  } else {
+    r1 = [0, height, -ridgeHalfLen];
+    r2 = [0, height, ridgeHalfLen];
+  }
+
+  const v0 = [-halfW, 0, -halfD];
+  const v1 = [halfW, 0, -halfD];
+  const v2 = [halfW, 0, halfD];
+  const v3 = [-halfW, 0, halfD];
+
+  const triangles: number[] = [];
+
+  if (isXLonger) {
+    // Face 1 (Front - z negative)
+    triangles.push(...v0, ...r1, ...v1);
+    triangles.push(...v1, ...r1, ...r2);
+    // Face 2 (Right - x positive)
+    triangles.push(...v1, ...r2, ...v2);
+    // Face 3 (Back - z positive)
+    triangles.push(...v2, ...r2, ...v3);
+    triangles.push(...v3, ...r2, ...r1);
+    // Face 4 (Left - x negative)
+    triangles.push(...v3, ...r1, ...v0);
+    // Bottom eave cap (y = 0)
+    triangles.push(...v0, ...v1, ...v2);
+    triangles.push(...v0, ...v2, ...v3);
+  } else {
+    // Face 1 (Front - z negative)
+    triangles.push(...v0, ...r1, ...v1);
+    // Face 2 (Right - x positive)
+    triangles.push(...v1, ...r1, ...r2);
+    triangles.push(...v1, ...r2, ...v2);
+    // Face 3 (Back - z positive)
+    triangles.push(...v2, ...r2, ...v3);
+    // Face 4 (Left - x negative)
+    triangles.push(...v3, ...r2, ...r1);
+    triangles.push(...v3, ...r1, ...v0);
+    // Bottom eave cap
+    triangles.push(...v0, ...v1, ...v2);
+    triangles.push(...v0, ...v2, ...v3);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(triangles, 3));
+  geometry.computeVertexNormals();
+
+  return geometry;
 }
 
 export interface LoadedGLTFResult {

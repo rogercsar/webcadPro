@@ -144,9 +144,10 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
       },
       {
         id: 'estruturas',
-        title: 'Estruturas & Edificações',
+        title: 'Estruturas & Coberturas',
         icon: Home,
         items: [
+          { id: 'ROOF', label: 'Telhado / Cobertura (Inclinação 30°)', icon: Home, color: 'text-amber-500' },
           { id: 'SOFA', label: 'Casa Unifamiliar', icon: Home, color: 'text-indigo-400' },
           { id: 'SOFA', label: 'Edifício Residencial', icon: Building, color: 'text-cyan-400' },
           { id: 'SOFA', label: 'Galpão / Cobertura', icon: Warehouse, color: 'text-amber-400' },

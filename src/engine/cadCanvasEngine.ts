@@ -7,7 +7,8 @@ import {
   WireOrPipe,
   Point2D,
   FloorType,
-  Layer
+  Layer,
+  RoofPolygon
 } from '../lib/types';
 import { getCustomItemsFromDB } from '../lib/storage';
 
@@ -16,16 +17,6 @@ export interface TextObject {
   x: number;
   y: number;
   label: string;
-  layerId?: string;
-}
-
-export interface RoofPolygon {
-  id: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  pitch: number;
   layerId?: string;
 }
 

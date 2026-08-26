@@ -177,6 +177,16 @@ export interface WireOrPipe {
   bimData?: BimMetadata;
 }
 
+export interface RoofPolygon {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  pitch: number;
+  layerId?: string;
+}
+
 export interface CadProject {
   id: string;
   name: string;
@@ -187,5 +197,6 @@ export interface CadProject {
   floors: FloorPolygon[];
   items: ItemObject[];
   wiresPipes: WireOrPipe[];
+  roofs?: RoofPolygon[];
   layers?: Layer[];
 }

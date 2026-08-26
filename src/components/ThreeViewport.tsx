@@ -137,7 +137,8 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       engine.floors,
       engine.items,
       engine.wiresPipes,
-      selectedGroundTerrain
+      selectedGroundTerrain,
+      engine.roofs || []
     );
     scene.add(projectRoot);
     projectRootRef.current = projectRoot;
@@ -275,7 +276,8 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       engine.floors,
       engine.items,
       engine.wiresPipes,
-      selectedGroundTerrain
+      selectedGroundTerrain,
+      engine.roofs || []
     );
     sceneRef.current.add(newProjectRoot);
     projectRootRef.current = newProjectRoot;

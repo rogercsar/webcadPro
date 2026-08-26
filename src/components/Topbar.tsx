@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Move,
   Grid,
+  Home,
   Type,
   Trash2,
   Download,
@@ -417,6 +418,15 @@ export const Topbar: React.FC<TopbarProps> = ({
             title="Desenhar Parede"
           >
             <Grid className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onSelectTool('ROOF')}
+            className={`p-1 rounded transition-colors ${
+              currentTool === 'ROOF' ? 'bg-amber-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+            }`}
+            title="Criar Cobertura / Telhado"
+          >
+            <Home className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onSelectTool('TEXT')}
