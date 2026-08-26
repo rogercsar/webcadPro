@@ -38,6 +38,11 @@ import {
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
 import { ImportObjectModal, CustomImportedItem } from './ImportObjectModal';
+import {
+  saveCustomItemToDB,
+  getCustomItemsFromDB,
+  deleteCustomItemFromDB
+} from '../lib/storage';
 
 interface LibrarySidebarProps {
   currentTool: ToolType;
@@ -68,38 +73,25 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Load persistent custom items from localStorage
-  const [customItems, setCustomItems] = useState<CustomImportedItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('webcad_custom_imported_items');
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
-  });
+  // Load persistent custom items from IndexedDB / Storage
+  const [customItems, setCustomItems] = useState<CustomImportedItem[]>([]);
+
+  React.useEffect(() => {
+    getCustomItemsFromDB().then((items) => {
+      if (items && Array.isArray(items)) {
+        setCustomItems(items);
+      }
+    });
+  }, []);
 
   const handleAddCustomItem = (newItem: CustomImportedItem) => {
-    setCustomItems((prev) => {
-      const updated = [...prev, newItem];
-      try {
-        localStorage.setItem('webcad_custom_imported_items', JSON.stringify(updated));
-      } catch (e) {
-        console.error('LocalStorage error:', e);
-      }
-      return updated;
-    });
+    saveCustomItemToDB(newItem);
+    setCustomItems((prev) => [...prev.filter((i) => i.id !== newItem.id), newItem]);
   };
 
   const handleBatchImportCustomItems = (newItems: CustomImportedItem[]) => {
-    setCustomItems((prev) => {
-      const updated = [...prev, ...newItems];
-      try {
-        localStorage.setItem('webcad_custom_imported_items', JSON.stringify(updated));
-      } catch (e) {
-        console.error('LocalStorage error:', e);
-      }
-      return updated;
-    });
+    newItems.forEach((item) => saveCustomItemToDB(item));
+    setCustomItems((prev) => [...prev, ...newItems]);
   };
 
   // Base built-in categories definitions
@@ -231,15 +223,8 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   const handleRemoveCustomItem = (e: React.MouseEvent, customId?: string) => {
     e.stopPropagation();
     if (!customId) return;
-    setCustomItems((prev) => {
-      const updated = prev.filter((item) => item.id !== customId);
-      try {
-        localStorage.setItem('webcad_custom_imported_items', JSON.stringify(updated));
-      } catch (err) {
-        console.error('LocalStorage error:', err);
-      }
-      return updated;
-    });
+    deleteCustomItemFromDB(customId);
+    setCustomItems((prev) => prev.filter((item) => item.id !== customId));
   };
 
   // Track expanded accordion categories (by default empty so all start closed)

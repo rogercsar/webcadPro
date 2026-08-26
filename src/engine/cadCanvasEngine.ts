@@ -9,6 +9,7 @@ import {
   FloorType,
   Layer
 } from '../lib/types';
+import { getCustomItemsFromDB } from '../lib/storage';
 
 export interface TextObject {
   id: string;
@@ -1154,89 +1155,100 @@ export class CadCanvasEngine {
     }
     // 12. CUSTOM IMPORTED OBJECTS (CUSTOM_...)
     else if (this.state.currentTool.startsWith('CUSTOM_')) {
-      try {
-        const savedJson = localStorage.getItem('webcad_custom_imported_items');
-        const customItems = savedJson ? JSON.parse(savedJson) : [];
-        const customObj = customItems.find((c: any) => c.id === this.state.currentTool);
-        if (customObj) {
-          const baseTool = customObj.baseTool || 'SOFA';
-          if (['DOOR', 'WINDOW', 'WINDOW_DOUBLE', 'WINDOW_LARGE', 'ARCH', 'OUTLET'].includes(baseTool)) {
-            // Place as Hosted Object on nearest wall
-            let minWallDist = Infinity;
-            let nearestChainIdx = 0;
-            let nearestSegIdx = 0;
-            let nearestT = 0.5;
-            let projX = worldP.x;
-            let projY = worldP.y;
+      const placeObj = (customObj: any) => {
+        if (!customObj) return;
+        const baseTool = customObj.baseTool || 'SOFA';
+        if (['DOOR', 'WINDOW', 'WINDOW_DOUBLE', 'WINDOW_LARGE', 'ARCH', 'OUTLET'].includes(baseTool)) {
+          // Place as Hosted Object on nearest wall
+          let minWallDist = Infinity;
+          let nearestChainIdx = 0;
+          let nearestSegIdx = 0;
+          let nearestT = 0.5;
+          let projX = worldP.x;
+          let projY = worldP.y;
 
-            for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
-              const chain = this.chains[cIdx];
-              for (let i = 0; i < chain.length - 1; i++) {
-                const p1 = chain[i];
-                const p2 = chain[i + 1];
-                const dx = p2.x - p1.x;
-                const dy = p2.y - p1.y;
-                const len2 = dx * dx + dy * dy;
-                if (len2 === 0) continue;
-                let t = ((worldP.x - p1.x) * dx + (worldP.y - p1.y) * dy) / len2;
-                t = Math.max(0.1, Math.min(0.9, t));
-                const px = p1.x + t * dx;
-                const py = p1.y + t * dy;
-                const dist = Math.hypot(worldP.x - px, worldP.y - py);
-                if (dist < minWallDist) {
-                  minWallDist = dist;
-                  nearestChainIdx = cIdx;
-                  nearestSegIdx = i;
-                  nearestT = t;
-                  projX = px;
-                  projY = py;
-                }
+          for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
+            const chain = this.chains[cIdx];
+            for (let i = 0; i < chain.length - 1; i++) {
+              const p1 = chain[i];
+              const p2 = chain[i + 1];
+              const dx = p2.x - p1.x;
+              const dy = p2.y - p1.y;
+              const len2 = dx * dx + dy * dy;
+              if (len2 === 0) continue;
+              let t = ((worldP.x - p1.x) * dx + (worldP.y - p1.y) * dy) / len2;
+              t = Math.max(0.1, Math.min(0.9, t));
+              const px = p1.x + t * dx;
+              const py = p1.y + t * dy;
+              const dist = Math.hypot(worldP.x - px, worldP.y - py);
+              if (dist < minWallDist) {
+                minWallDist = dist;
+                nearestChainIdx = cIdx;
+                nearestSegIdx = i;
+                nearestT = t;
+                projX = px;
+                projY = py;
               }
             }
-
-            const newHost: HostedObject = {
-              id: `hosted-${Date.now()}`,
-              type: baseTool as any,
-              chainIdx: nearestChainIdx,
-              segmentIdx: nearestSegIdx,
-              t: nearestT,
-              width: customObj.dimensions?.width || 1.2,
-              height: customObj.dimensions?.height || 2.1,
-              x: projX,
-              y: projY,
-              bimData: {
-                customLabel: customObj.label,
-                glbModelUrl: customObj.glbModelUrl,
-                material: customObj.label
-              }
-            };
-
-            this.hostedObjs.push(newHost);
-            this.state.selectedHostedIndex = this.hostedObjs.length - 1;
-          } else {
-            // Place as ItemObject (Furniture, Plant, MEP)
-            const newItem: ItemObject = {
-              id: `item-${Date.now()}`,
-              type: baseTool === 'TREE' || baseTool === 'FLOWER' ? baseTool : 'SOFA',
-              x: worldP.x,
-              y: worldP.y,
-              rotation: 0,
-              layerId: customObj.category === 'vegetacao' ? 'layer-vegetacao' : 'layer-mobiliario',
-              bimData: {
-                customLabel: customObj.label,
-                glbModelUrl: customObj.glbModelUrl,
-                itemType: customObj.id,
-                cost: 300
-              }
-            };
-            this.items.push(newItem);
-            this.state.selectedItemIndex = this.items.length - 1;
           }
-          this.saveStateToHistory();
+
+          const newHost: HostedObject = {
+            id: `hosted-${Date.now()}`,
+            type: baseTool as any,
+            chainIdx: nearestChainIdx,
+            segmentIdx: nearestSegIdx,
+            t: nearestT,
+            width: customObj.dimensions?.width || 1.2,
+            height: customObj.dimensions?.height || 2.1,
+            x: projX,
+            y: projY,
+            bimData: {
+              customLabel: customObj.label,
+              glbModelUrl: customObj.glbModelUrl,
+              material: customObj.label
+            }
+          };
+
+          this.hostedObjs.push(newHost);
+          this.state.selectedHostedIndex = this.hostedObjs.length - 1;
+        } else {
+          // Place as ItemObject (Furniture, Plant, MEP)
+          const newItem: ItemObject = {
+            id: `item-${Date.now()}`,
+            type: baseTool === 'TREE' || baseTool === 'FLOWER' ? baseTool : 'SOFA',
+            x: worldP.x,
+            y: worldP.y,
+            rotation: 0,
+            layerId: customObj.category === 'vegetacao' ? 'layer-vegetacao' : 'layer-mobiliario',
+            bimData: {
+              customLabel: customObj.label,
+              glbModelUrl: customObj.glbModelUrl,
+              width: customObj.dimensions?.width || 2.0,
+              depth: customObj.dimensions?.height || 2.0,
+              itemType: customObj.id,
+              cost: 300
+            }
+          };
+          this.items.push(newItem);
+          this.state.selectedItemIndex = this.items.length - 1;
         }
-      } catch (err) {
-        console.error('Error placing custom object:', err);
-      }
+        this.saveStateToHistory();
+        this.render();
+      };
+
+      getCustomItemsFromDB().then((customItems) => {
+        const found = customItems.find((c: any) => c.id === this.state.currentTool);
+        if (found) {
+          placeObj(found);
+        } else {
+          try {
+            const savedJson = localStorage.getItem('webcad_custom_imported_items');
+            const items = savedJson ? JSON.parse(savedJson) : [];
+            const fallbackFound = items.find((c: any) => c.id === this.state.currentTool);
+            if (fallbackFound) placeObj(fallbackFound);
+          } catch (e) {}
+        }
+      });
     }
     // 12. ERASER TOOL
     else if (this.state.currentTool === 'ERASER') {
