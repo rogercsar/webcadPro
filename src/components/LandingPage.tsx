@@ -188,35 +188,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </div>
 
-      <div className="relative z-10 max-w-6xl mx-auto px-6 py-4">
-        {/* Navigation Navbar */}
-        <nav className="h-16 flex items-center justify-between border-b border-zinc-800/80 mb-12">
-          <div className="flex items-center gap-2 text-lg font-bold text-cyan-400 tracking-wide">
-            <Box className="w-6 h-6 text-cyan-400" />
-            <span>WebCAD<span className="text-white">Pro</span></span>
-          </div>
+      {/* Navigation Navbar (Full Width Across Entire Page) */}
+      <nav className="w-full h-16 px-6 md:px-12 flex items-center justify-between border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-50">
+        <div className="flex items-center gap-2 text-lg font-bold text-cyan-400 tracking-wide cursor-pointer" onClick={onEnterEditor}>
+          <Box className="w-6 h-6 text-cyan-400" />
+          <span>WebCAD<span className="text-white">Pro</span></span>
+        </div>
 
-          <div className="flex items-center gap-6 text-xs text-zinc-300 font-medium">
-            <a href="#features" className="hover:text-cyan-400 transition-colors">
-              Recursos
-            </a>
-            <a href="#pricing" className="hover:text-cyan-400 transition-colors">
-              Preços
-            </a>
-            <button
-              onClick={onOpenLogin}
-              className="px-3.5 py-1.5 hover:bg-zinc-800 border border-zinc-700/80 rounded transition-colors"
-            >
-              Login
-            </button>
-            <button
-              onClick={onOpenRegister}
-              className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded transition-colors shadow-lg shadow-cyan-950"
-            >
-              Criar Conta
-            </button>
-          </div>
-        </nav>
+        <div className="flex items-center gap-6 text-xs text-zinc-300 font-medium">
+          <a href="#features" className="hover:text-cyan-400 transition-colors">
+            Recursos
+          </a>
+          <a href="#pricing" className="hover:text-cyan-400 transition-colors">
+            Preços
+          </a>
+          <button
+            onClick={onOpenLogin}
+            className="px-3.5 py-1.5 hover:bg-zinc-800 border border-zinc-700/80 rounded transition-colors"
+          >
+            Login
+          </button>
+          <button
+            onClick={onOpenRegister}
+            className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded transition-colors shadow-lg shadow-cyan-950"
+          >
+            Criar Conta
+          </button>
+        </div>
+      </nav>
+
+      <div className="relative z-10 max-w-6xl mx-auto px-6 py-4">
 
         {/* Hero Section */}
         <header className="flex flex-col items-center text-center mt-8 mb-16 max-w-3xl mx-auto">
@@ -381,19 +382,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* Footer */}
-        <footer className="border-t border-zinc-800 py-8 text-center text-xs text-zinc-500 flex flex-col gap-2">
-          <div className="flex items-center justify-center gap-2 font-bold text-cyan-400">
-            <Box className="w-4 h-4" /> WebCAD Pro
-          </div>
-          <div className="flex justify-center gap-4 text-zinc-400 my-1">
-            <a href="#" className="hover:underline">Termos de Uso</a> •
-            <a href="#" className="hover:underline">Política de Privacidade</a> •
-            <a href="#" className="hover:underline">Ajuda</a>
-          </div>
-          <p>© 2026 WebCAD Inc. Todos os direitos reservados.</p>
-        </footer>
       </div>
+
+      {/* Footer (Full Width Across Entire Page) */}
+      <footer className="w-full border-t border-zinc-800/80 bg-zinc-950/80 backdrop-blur-md py-8 px-6 md:px-12 text-center text-xs text-zinc-500 flex flex-col gap-2 relative z-10 mt-16">
+        <div className="flex items-center justify-center gap-2 font-bold text-cyan-400">
+          <Box className="w-4 h-4" /> WebCAD Pro
+        </div>
+        <div className="flex justify-center gap-4 text-zinc-400 my-1">
+          <a href="#" className="hover:underline">Termos de Uso</a> •
+          <a href="#" className="hover:underline">Política de Privacidade</a> •
+          <a href="#" className="hover:underline">Ajuda</a>
+        </div>
+        <p>© 2026 WebCAD Inc. Todos os direitos reservados.</p>
+      </footer>
     </div>
   );
 };
