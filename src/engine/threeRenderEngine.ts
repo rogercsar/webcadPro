@@ -605,6 +605,15 @@ export function build3DSceneObjects(
     const mesh = new THREE.Mesh(geo, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+
+    // 3. Architectural EdgesGeometry Outline for crisp wall & room boundary definition
+    try {
+      const edgesGeo = new THREE.EdgesGeometry(geo, 25);
+      const edgesMat = new THREE.LineBasicMaterial({ color: 0x27272a, linewidth: 1.5 });
+      const outline = new THREE.LineSegments(edgesGeo, edgesMat);
+      mesh.add(outline);
+    } catch (e) {}
+
     return mesh;
   };
 
@@ -640,18 +649,24 @@ export function build3DSceneObjects(
       const dy = p2.y - p1.y;
       const chordLen = Math.hypot(dx, dy);
 
+      // Trim segment ends at corner intersections to prevent mesh overlap & Z-fighting
+      const trimDist = thick * 0.45;
+      const trimT = chordLen > 0 ? Math.min(0.35, trimDist / chordLen) : 0;
+      const segStartT = i > 0 ? trimT : 0;
+      const segEndT = i < chain.length - 2 ? 1 - trimT : 1;
+
       if (segHosts.length === 0) {
         // Full wall segment with no openings
-        const wallMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, 0, 1, 0, height, wallMat);
+        const wallMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, segStartT, segEndT, 0, height, wallMat);
         if (wallMesh) rootGroup.add(wallMesh);
       } else {
         // Wall segment with hosted openings (doors, windows)
-        let currT = 0;
+        let currT = segStartT;
         segHosts.forEach((host) => {
           const hostW = host.type === 'DOOR' ? 0.9 : host.type === 'WINDOW' ? 1.2 : 0.0;
           const tW = chordLen > 0 ? hostW / chordLen : 0.1;
-          const tStart = Math.max(0, host.t - tW / 2);
-          const tEnd = Math.min(1, host.t + tW / 2);
+          const tStart = Math.max(segStartT, host.t - tW / 2);
+          const tEnd = Math.min(segEndT, host.t + tW / 2);
 
           // Solid wall section before opening
           if (tStart > currT) {
@@ -674,8 +689,8 @@ export function build3DSceneObjects(
         });
 
         // Solid wall section after last opening
-        if (currT < 1) {
-          const endMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, 1, 0, height, wallMat);
+        if (currT < segEndT) {
+          const endMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, segEndT, 0, height, wallMat);
           if (endMesh) rootGroup.add(endMesh);
         }
       }
@@ -689,6 +704,14 @@ export function build3DSceneObjects(
       pillarMesh.position.set(pt.x, height / 2, -pt.y);
       pillarMesh.castShadow = true;
       pillarMesh.receiveShadow = true;
+
+      try {
+        const edgesGeo = new THREE.EdgesGeometry(pillarGeo, 25);
+        const edgesMat = new THREE.LineBasicMaterial({ color: 0x27272a, linewidth: 1.5 });
+        const outline = new THREE.LineSegments(edgesGeo, edgesMat);
+        pillarMesh.add(outline);
+      } catch (e) {}
+
       rootGroup.add(pillarMesh);
     });
   });
