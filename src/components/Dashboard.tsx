@@ -102,7 +102,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 hover:border-cyan-500/60 px-3 py-1.5 rounded-lg text-zinc-300 transition-all hover:bg-zinc-900 group cursor-pointer"
             title="Clique para ver e editar seu Perfil"
           >
-            <User className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform" />
+            {userProfile.avatarUrl ? (
+              <img
+                src={userProfile.avatarUrl}
+                alt={userProfile.fullName}
+                className="w-5 h-5 rounded-full object-cover border border-cyan-500/80 group-hover:scale-110 transition-transform"
+              />
+            ) : (
+              <User className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform" />
+            )}
             <span className="font-medium">{userProfile.email}</span>
             <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800 px-1.5 py-0.5 rounded font-mono uppercase">
               {userProfile.profession.split(' ')[0]}

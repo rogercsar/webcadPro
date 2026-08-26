@@ -9,7 +9,9 @@ import {
   Check,
   Save,
   ShieldCheck,
-  Phone
+  Phone,
+  Camera,
+  Upload
 } from 'lucide-react';
 
 export interface UserProfileData {
@@ -22,6 +24,7 @@ export interface UserProfileData {
   state: string;
   zipCode: string;
   plan: 'free' | 'pro' | 'enterprise';
+  avatarUrl?: string;
 }
 
 interface ProfileModalProps {
@@ -46,6 +49,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        if (evt.target?.result) {
+          setFormData((prev) => ({ ...prev, avatarUrl: evt.target?.result as string }));
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSaveProfile(formData);
@@ -62,12 +78,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/60">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-cyan-950 border border-cyan-800 rounded-lg text-cyan-400">
-              <User className="w-5 h-5" />
-            </div>
+            {formData.avatarUrl ? (
+              <img
+                src={formData.avatarUrl}
+                alt={formData.fullName}
+                className="w-9 h-9 rounded-full object-cover border border-cyan-500 shadow"
+              />
+            ) : (
+              <div className="p-2 bg-cyan-950 border border-cyan-800 rounded-lg text-cyan-400">
+                <User className="w-5 h-5" />
+              </div>
+            )}
             <div>
               <h3 className="font-bold text-zinc-100 text-sm">Meu Perfil de Usuário</h3>
-              <p className="text-xs text-zinc-400">Gerencie seus dados pessoais, profissão, endereço e plano.</p>
+              <p className="text-xs text-zinc-400">Gerencie seus dados pessoais, foto, endereço e plano.</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-zinc-800 rounded-lg text-zinc-400">
@@ -84,6 +108,62 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <span>Informações do perfil salvas com sucesso!</span>
             </div>
           )}
+
+          {/* Section 0: Avatar / Foto do Usuário */}
+          <div className="flex items-center gap-4 bg-zinc-950 p-4 rounded-xl border border-zinc-800">
+            <div className="relative group flex-shrink-0">
+              {formData.avatarUrl ? (
+                <img
+                  src={formData.avatarUrl}
+                  alt="Foto do Perfil"
+                  className="w-16 h-16 rounded-full object-cover border-2 border-cyan-500 shadow-md"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-cyan-950 border-2 border-cyan-500 flex items-center justify-center text-cyan-400 shadow-md">
+                  <User className="w-8 h-8" />
+                </div>
+              )}
+              <label
+                htmlFor="avatar-upload-file"
+                className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer text-white"
+                title="Alterar Foto de Perfil"
+              >
+                <Camera className="w-5 h-5 text-cyan-300" />
+              </label>
+              <input
+                type="file"
+                id="avatar-upload-file"
+                accept="image/*"
+                onChange={handleAvatarFileChange}
+                className="hidden"
+              />
+            </div>
+
+            <div className="flex-1 flex flex-col gap-1.5">
+              <span className="font-semibold text-zinc-200 text-xs">Foto de Perfil do Usuário</span>
+              <p className="text-[11px] text-zinc-400">
+                Escolha um arquivo de imagem do seu dispositivo para atualizar sua foto.
+              </p>
+              <div className="flex items-center gap-2 mt-0.5">
+                <label
+                  htmlFor="avatar-upload-file"
+                  className="px-3 py-1 bg-cyan-950 hover:bg-cyan-900 border border-cyan-800 text-cyan-300 rounded text-[11px] font-medium cursor-pointer flex items-center gap-1.5 transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Escolher Imagem...</span>
+                </label>
+                {formData.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, avatarUrl: '' }))}
+                    className="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 rounded text-[11px] transition-colors"
+                  >
+                    Remover Foto
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
 
           {/* Section 1: Personal Data */}
           <div className="flex flex-col gap-3">

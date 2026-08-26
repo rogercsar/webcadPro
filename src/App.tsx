@@ -52,6 +52,7 @@ export const App: React.FC = () => {
           ...prev,
           email: u.email || prev.email,
           fullName: u.user_metadata?.full_name || u.email?.split('@')[0] || prev.fullName,
+          avatarUrl: u.user_metadata?.avatar_url || prev.avatarUrl,
           plan: 'enterprise'
         }));
       }
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
           ...prev,
           email: u.email || prev.email,
           fullName: u.user_metadata?.full_name || u.email?.split('@')[0] || prev.fullName,
+          avatarUrl: u.user_metadata?.avatar_url || prev.avatarUrl,
           plan: 'enterprise'
         }));
       }
