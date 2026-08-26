@@ -22,7 +22,7 @@ export const App: React.FC = () => {
   const engineRef = useRef<CadCanvasEngine | null>(null);
 
   // App View state: 'landing' | 'dashboard' | 'editor'
-  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'editor'>('dashboard');
+  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'editor'>('landing');
 
   // Auth modal state
   const [isAuthOpen, setIsAuthOpen] = useState(false);
