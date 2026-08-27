@@ -62,8 +62,6 @@ const getCategoryBadge = (type?: ProjectType) => {
       return { label: 'Games', color: 'bg-purple-950/80 text-purple-300 border-purple-800' };
     case 'engineering':
       return { label: 'Engenharia', color: 'bg-cyan-950/80 text-cyan-300 border-cyan-800' };
-    case 'interior_design':
-      return { label: 'Interiores', color: 'bg-amber-950/80 text-amber-300 border-amber-800' };
     case 'architecture':
     default:
       return { label: 'Arquitetura', color: 'bg-emerald-950/80 text-emerald-300 border-emerald-800' };

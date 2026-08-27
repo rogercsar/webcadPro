@@ -53,7 +53,7 @@ const PROJECT_CATEGORIES: ProjectCategoryOption[] = [
   {
     type: 'architecture',
     title: 'Arquitetura',
-    subtitle: 'Foco em construções, plantas baixas completas, telhados 3D e terrenos.',
+    subtitle: 'Plantas baixas completas, telhados 3D, esquadrias, paisagismo e BIM.',
     icon: Compass,
     colorClass: 'text-emerald-400',
     borderActiveClass: 'border-emerald-500 ring-2 ring-emerald-500/30',
@@ -62,12 +62,12 @@ const PROJECT_CATEGORIES: ProjectCategoryOption[] = [
     unitLabel: 'Metros (m)',
     snapLabel: '0.50m (Padrão)',
     terrainLabel: 'Grama / Jardim',
-    highlights: ['Plantas Baixas 2D', 'Telhado 4 Águas', 'Esquadrias & Paredes', 'Paisagismo']
+    highlights: ['Plantas Baixas 2D', 'Telhados 4 Águas', 'Trim / Extend / Offset', 'Pranchas Técnicas']
   },
   {
     type: 'engineering',
     title: 'Engenharia',
-    subtitle: 'Foco em estruturas, precisão métrica milimétrica e canteiro de obras.',
+    subtitle: 'Estruturas, precisão milimétrica, MEP, Trim/Extend e BIM quantitativo.',
     icon: Building,
     colorClass: 'text-cyan-400',
     borderActiveClass: 'border-cyan-500 ring-2 ring-cyan-500/30',
@@ -76,26 +76,12 @@ const PROJECT_CATEGORIES: ProjectCategoryOption[] = [
     unitLabel: 'Metros / mm',
     snapLabel: '0.25m (Precisão)',
     terrainLabel: 'Cimento / Concreto',
-    highlights: ['Eixos Estruturais', 'Instalações MEP', 'Detecção Conflitos', 'BIM Quantitativo']
-  },
-  {
-    type: 'interior_design',
-    title: 'Design de Interiores',
-    subtitle: 'Foco em layout de ambientes, móveis 3D, decoração e acabamentos.',
-    icon: Sofa,
-    colorClass: 'text-amber-400',
-    borderActiveClass: 'border-amber-500 ring-2 ring-amber-500/30',
-    bgActiveClass: 'bg-amber-950/30',
-    badgeClass: 'bg-amber-950 text-amber-300 border-amber-800',
-    unitLabel: 'Centímetros (cm)',
-    snapLabel: '0.25m (Fino)',
-    terrainLabel: 'Piso Cerâmico / Deck',
-    highlights: ['Mobiliário & Decoração', 'Pisos & Revestimentos', 'Texturas PBR', 'Luminotécnica']
+    highlights: ['Eixos Estruturais', 'Instalações MEP', 'Offset & Snap Fino', 'Pranchas A3/A1']
   },
   {
     type: 'games',
     title: 'Games (Level Design)',
-    subtitle: 'Foco em Level Design, blockout, malhas de teste e entidades de jogo.',
+    subtitle: 'Blockout, malhas de teste, entidades de jogo e exportação GLB/OBJ.',
     icon: Gamepad2,
     colorClass: 'text-purple-400',
     borderActiveClass: 'border-purple-500 ring-2 ring-purple-500/30',
@@ -104,7 +90,7 @@ const PROJECT_CATEGORIES: ProjectCategoryOption[] = [
     unitLabel: 'Engine Units (1m)',
     snapLabel: '1.00m (Blockout Rígido)',
     terrainLabel: 'Grid Greybox Prototipagem',
-    highlights: ['Player/Enemy Spawns', 'Checkpoints & Triggers', 'Textura Greybox 1m', 'Export OBJ/GLB']
+    highlights: ['Player/Enemy Spawns', 'Massas 3D / Push-Pull', 'Símbolos de Jogo', 'Export GLB/OBJ']
   }
 ];
 

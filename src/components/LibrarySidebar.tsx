@@ -43,6 +43,12 @@ import {
   Target,
   Flag,
   BoxSelect,
+  Copy,
+  Scissors,
+  ArrowRight,
+  Hexagon,
+  Compass,
+  Crosshair,
   LucideIcon
 } from 'lucide-react';
 import { ToolType, ProjectType } from '../lib/types';
@@ -214,27 +220,25 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
         ]
       },
       {
-        id: 'movel',
-        title: 'Mobiliário & Decoração',
-        icon: Sofa,
+        id: 'cad_tools',
+        title: 'Ferramentas CAD Avançadas',
+        icon: Columns,
         items: [
-          { id: 'BED', label: 'Cama', icon: Bed },
-          { id: 'WARDROBE', label: 'Guarda-Roupa', icon: DoorOpen },
-          { id: 'SOFA', label: 'Sofá', icon: Sofa },
-          { id: 'TV', label: 'Rack com TV', icon: Tv },
-          { id: 'TABLE', label: 'Mesa de Jantar', icon: UtensilsCrossed }
+          { id: 'OFFSET', label: 'Offset Parede / Copiar Paralela', icon: Copy, color: 'text-indigo-400' },
+          { id: 'TRIM', label: 'Trim / Aparar', icon: Scissors, color: 'text-rose-400' },
+          { id: 'EXTEND', label: 'Extend / Estender', icon: ArrowRight, color: 'text-sky-400' },
+          { id: 'POLYGON_FREEHAND', label: 'Polígono Livre / Massas 3D', icon: Hexagon, color: 'text-emerald-400' }
         ]
       },
       {
-        id: 'banho_cozinha',
-        title: 'Banho & Cozinha',
-        icon: Bath,
+        id: 'tech_symbols',
+        title: 'Símbolos Técnicos & Games',
+        icon: Compass,
         items: [
-          { id: 'TOILET', label: 'Vaso Sanitário', icon: Bath },
-          { id: 'SHOWER', label: 'Box / Chuveiro', icon: ShowerHead },
-          { id: 'SINK_KITCHEN', label: 'Pia de Inox', icon: Droplets },
-          { id: 'STOVE', label: 'Fogão Cooktop', icon: Flame, color: 'text-orange-400' },
-          { id: 'FRIDGE', label: 'Geladeira', icon: Refrigerator }
+          { id: 'SYMBOL_NORTH', label: 'Seta de Norte Verdadeiro', icon: Compass, color: 'text-zinc-200' },
+          { id: 'SYMBOL_SECTION', label: 'Marcador de Corte / Seção', icon: Scissors, color: 'text-orange-400' },
+          { id: 'SYMBOL_SPAWN', label: 'Player Spawn (Game Start)', icon: Crosshair, color: 'text-red-500' },
+          { id: 'SYMBOL_LIGHT', label: 'Luz Pontual (Point Light)', icon: Lightbulb, color: 'text-yellow-400' }
         ]
       },
       {
@@ -302,10 +306,9 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
 
     // Sort / Prioritize categories based on projectType
     const priorityOrder: Record<ProjectType, string[]> = {
-      games: ['gamedev', 'terrenos', 'estruturas', 'veiculos', 'importados'],
-      engineering: ['estruturas', 'mep_eletrica', 'mep_hidraulica', 'veiculos', 'obra', 'terrenos', 'importados'],
-      interior_design: ['movel', 'pisos', 'obra', 'estruturas', 'mep_iluminacao', 'importados'],
-      architecture: ['estruturas', 'obra', 'pisos', 'terrenos', 'vegetacao', 'movel', 'importados']
+      games: ['tech_symbols', 'gamedev', 'terrenos', 'estruturas', 'veiculos', 'cad_tools', 'importados'],
+      engineering: ['cad_tools', 'estruturas', 'tech_symbols', 'mep_eletrica', 'mep_hidraulica', 'veiculos', 'obra', 'terrenos', 'importados'],
+      architecture: ['cad_tools', 'estruturas', 'obra', 'pisos', 'tech_symbols', 'terrenos', 'vegetacao', 'importados']
     };
 
     const order = priorityOrder[projectType] || priorityOrder.architecture;
@@ -333,11 +336,11 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
 
   useEffect(() => {
     if (projectType === 'games') {
-      setOpenCategoryIds(['gamedev']);
-    } else if (projectType === 'interior_design') {
-      setOpenCategoryIds(['movel']);
+      setOpenCategoryIds(['tech_symbols', 'gamedev']);
     } else if (projectType === 'engineering') {
-      setOpenCategoryIds(['estruturas']);
+      setOpenCategoryIds(['cad_tools', 'estruturas']);
+    } else {
+      setOpenCategoryIds(['cad_tools', 'estruturas']);
     }
   }, [projectType]);
 
@@ -375,10 +378,9 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   }, [openCategoryIds]);
 
   const projectTypeLabels: Record<ProjectType, { label: string; color: string }> = {
-    games: { label: 'Games Mode', color: 'bg-purple-950 text-purple-300 border-purple-800' },
+    architecture: { label: 'Arquitetura', color: 'bg-emerald-950 text-emerald-300 border-emerald-800' },
     engineering: { label: 'Engenharia', color: 'bg-cyan-950 text-cyan-300 border-cyan-800' },
-    interior_design: { label: 'Interiores', color: 'bg-amber-950 text-amber-300 border-amber-800' },
-    architecture: { label: 'Arquitetura', color: 'bg-emerald-950 text-emerald-300 border-emerald-800' }
+    games: { label: 'Games', color: 'bg-purple-950 text-purple-300 border-purple-800' }
   };
 
   return (

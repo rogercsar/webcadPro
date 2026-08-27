@@ -60,24 +60,16 @@ export const App: React.FC = () => {
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
 
-  const [userProfile, setUserProfile] = useState<UserProfileData>(() => {
-    try {
-      const saved = localStorage.getItem('webcad_user_profile');
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (e) {}
-    return {
-      fullName: 'Roger César',
-      email: 'rogercsardev@gmail.com',
-      phone: '65992693812',
-      profession: 'Desenvolvedor de Games',
-      address: 'R. Onze, 70',
-      city: 'Cuiabá',
-      state: 'MT',
-      zipCode: '78051-420',
-      plan: 'enterprise'
-    };
+  const [userProfile, setUserProfile] = useState<UserProfileData>({
+    fullName: '',
+    email: '',
+    phone: '',
+    profession: '',
+    address: '',
+    city: '',
+    state: '',
+    zipCode: '',
+    plan: 'free'
   });
 
   const handleUpdateUserProfile = async (updated: UserProfileData) => {
@@ -121,37 +113,39 @@ export const App: React.FC = () => {
     localStorage.setItem('webcad_current_view', view);
   };
 
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         const u = session.user;
         const meta = u.user_metadata || {};
-        setUserProfile((prev) => {
-          const savedLocalStr = localStorage.getItem('webcad_user_profile');
-          let savedLocal: Partial<UserProfileData> = {};
-          if (savedLocalStr) {
-            try {
-              savedLocal = JSON.parse(savedLocalStr);
-            } catch (e) {}
-          }
-
-          const updated: UserProfileData = {
-            fullName: meta.full_name || savedLocal.fullName || prev.fullName || u.email?.split('@')[0] || 'Roger César',
-            email: u.email || savedLocal.email || prev.email || 'rogercsardev@gmail.com',
-            phone: meta.phone || savedLocal.phone || prev.phone || '',
-            profession: meta.profession || savedLocal.profession || prev.profession || 'Desenvolvedor de Games',
-            address: meta.address || savedLocal.address || prev.address || '',
-            city: meta.city || savedLocal.city || prev.city || '',
-            state: meta.state || savedLocal.state || prev.state || '',
-            zipCode: meta.zipCode || savedLocal.zipCode || prev.zipCode || '',
-            avatarUrl: savedLocal.avatarUrl || meta.avatar_url || prev.avatarUrl || '',
-            plan: (meta.plan || savedLocal.plan || prev.plan || 'enterprise') as any
-          };
+        // Use a per-user localStorage key so different users never share cached profile data
+        const profileKey = `webcad_user_profile_${u.id}`;
+        const savedLocalStr = localStorage.getItem(profileKey);
+        let savedLocal: Partial<UserProfileData> = {};
+        if (savedLocalStr) {
           try {
-            localStorage.setItem('webcad_user_profile', JSON.stringify(updated));
+            savedLocal = JSON.parse(savedLocalStr);
           } catch (e) {}
-          return updated;
-        });
+        }
+
+        const updated: UserProfileData = {
+          fullName: meta.full_name || savedLocal.fullName || u.email?.split('@')[0] || '',
+          email: u.email || savedLocal.email || '',
+          phone: meta.phone || savedLocal.phone || '',
+          profession: meta.profession || savedLocal.profession || '',
+          address: meta.address || savedLocal.address || '',
+          city: meta.city || savedLocal.city || '',
+          state: meta.state || savedLocal.state || '',
+          zipCode: meta.zipCode || savedLocal.zipCode || '',
+          avatarUrl: savedLocal.avatarUrl || meta.avatar_url || '',
+          plan: (meta.plan || savedLocal.plan || 'free') as any
+        };
+        try {
+          localStorage.setItem(profileKey, JSON.stringify(updated));
+        } catch (e) {}
+        setUserProfile(updated);
+
         const params = new URLSearchParams(window.location.search);
         const isPublicRoute = params.get('portfolio') || params.get('share') || params.get('project');
         if (!isPublicRoute) {
@@ -170,30 +164,37 @@ export const App: React.FC = () => {
       if (session?.user) {
         const u = session.user;
         const meta = u.user_metadata || {};
-        setUserProfile((prev) => {
-          const updated = {
-            ...prev,
-            email: u.email || prev.email,
-            fullName: meta.full_name || prev.fullName || u.email?.split('@')[0] || 'Usuário WebCAD',
-            phone: meta.phone ?? prev.phone ?? '',
-            profession: meta.profession ?? prev.profession ?? 'Arquiteto / Engenheiro',
-            address: meta.address ?? prev.address ?? '',
-            city: meta.city ?? prev.city ?? '',
-            state: meta.state ?? prev.state ?? '',
-            zipCode: meta.zipCode ?? prev.zipCode ?? '',
-            avatarUrl: meta.avatar_url || prev.avatarUrl,
-            plan: (meta.plan || prev.plan || 'enterprise') as any
-          };
-          try {
-            localStorage.setItem('webcad_user_profile', JSON.stringify(updated));
-          } catch (e) {}
-          return updated;
-        });
+        const profileKey = `webcad_user_profile_${u.id}`;
+        const savedLocalStr = localStorage.getItem(profileKey);
+        let savedLocal: Partial<UserProfileData> = {};
+        if (savedLocalStr) {
+          try { savedLocal = JSON.parse(savedLocalStr); } catch (e) {}
+        }
+        const updated: UserProfileData = {
+          fullName: meta.full_name || savedLocal.fullName || u.email?.split('@')[0] || '',
+          email: u.email || savedLocal.email || '',
+          phone: meta.phone ?? savedLocal.phone ?? '',
+          profession: meta.profession ?? savedLocal.profession ?? '',
+          address: meta.address ?? savedLocal.address ?? '',
+          city: meta.city ?? savedLocal.city ?? '',
+          state: meta.state ?? savedLocal.state ?? '',
+          zipCode: meta.zipCode ?? savedLocal.zipCode ?? '',
+          avatarUrl: meta.avatar_url || savedLocal.avatarUrl || '',
+          plan: (meta.plan || savedLocal.plan || 'free') as any
+        };
+        try {
+          localStorage.setItem(profileKey, JSON.stringify(updated));
+        } catch (e) {}
+        setUserProfile(updated);
+      } else if (_evt === 'SIGNED_OUT') {
+        // Clear profile state on logout so next user starts fresh
+        setUserProfile({ fullName: '', email: '', phone: '', profession: '', address: '', city: '', state: '', zipCode: '', plan: 'free' });
       }
     });
 
     return () => subscription.unsubscribe();
   }, []);
+
 
   useEffect(() => {
     if (currentView !== 'landing' && window.location.hash) {

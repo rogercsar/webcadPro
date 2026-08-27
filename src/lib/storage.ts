@@ -376,7 +376,9 @@ export async function saveUserProjectToStorage(
   let existingClient: { clientId?: string; clientName?: string } = {};
   if (isPublic === undefined || !cadData?.clientId) {
     try {
-      const saved = localStorage.getItem('webcad_user_projects');
+      const { data: { session } } = await supabase.auth.getSession();
+      const projectsKey = session?.user?.id ? `webcad_user_projects_${session.user.id}` : 'webcad_user_projects';
+      const saved = localStorage.getItem(projectsKey);
       if (saved) {
         const existingList: SavedUserProject[] = JSON.parse(saved);
         const match = existingList.find((p) => p.id === id || p.name === projectName);
@@ -402,12 +404,14 @@ export async function saveUserProjectToStorage(
     inPortfolio: isPublic ?? false
   };
 
-  // 1. Save to localStorage
+  // 1. Save to localStorage (user-scoped key)
   try {
-    const saved = localStorage.getItem('webcad_user_projects');
+    const { data: { session } } = await supabase.auth.getSession();
+    const projectsKey = session?.user?.id ? `webcad_user_projects_${session.user.id}` : 'webcad_user_projects';
+    const saved = localStorage.getItem(projectsKey);
     const projects: SavedUserProject[] = saved ? JSON.parse(saved) : [];
     const updated = [projectRecord, ...projects.filter((p) => p.id !== id && p.name !== projectName)];
-    localStorage.setItem('webcad_user_projects', JSON.stringify(updated));
+    localStorage.setItem(projectsKey, JSON.stringify(updated));
   } catch (err) {
     console.warn('localStorage save project notice:', err);
   }
@@ -447,7 +451,9 @@ export async function toggleProjectPortfolioStatus(
   inPortfolio: boolean
 ): Promise<SavedUserProject | null> {
   try {
-    const saved = localStorage.getItem('webcad_user_projects');
+    const { data: { session } } = await supabase.auth.getSession();
+    const projectsKey = session?.user?.id ? `webcad_user_projects_${session.user.id}` : 'webcad_user_projects';
+    const saved = localStorage.getItem(projectsKey);
     const projects: SavedUserProject[] = saved ? JSON.parse(saved) : [];
     let updatedProj: SavedUserProject | null = null;
     let found = false;
@@ -474,13 +480,11 @@ export async function toggleProjectPortfolioStatus(
       updatedList.push(updatedProj);
     }
 
-    localStorage.setItem('webcad_user_projects', JSON.stringify(updatedList));
+    localStorage.setItem(projectsKey, JSON.stringify(updatedList));
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
       if (session?.user && updatedProj) {
         const proj = updatedProj as SavedUserProject;
-        // Only update in_portfolio flag — do NOT mix it into the CAD data object
         await supabase
           .from('user_projects')
           .update({ in_portfolio: inPortfolio, updated_at: new Date().toISOString() })
@@ -580,10 +584,14 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
     console.warn('Supabase fetch projects notice:', err);
   }
 
-  // Read local projects
+  // Read local projects (user-scoped key — never bleed across users)
   let localProjects: SavedUserProject[] = [];
   try {
-    const saved = localStorage.getItem('webcad_user_projects');
+    const { data: { session: sessionForLocal } } = await supabase.auth.getSession();
+    const projectsKey = sessionForLocal?.user?.id
+      ? `webcad_user_projects_${sessionForLocal.user.id}`
+      : 'webcad_user_projects';
+    const saved = localStorage.getItem(projectsKey);
     if (saved) {
       const parsed: SavedUserProject[] = JSON.parse(saved);
       localProjects = parsed
@@ -602,16 +610,19 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
           };
         });
       if (localProjects.length !== parsed.length) {
-        localStorage.setItem('webcad_user_projects', JSON.stringify(localProjects));
+        localStorage.setItem(projectsKey, JSON.stringify(localProjects));
       }
     }
   } catch (err) {}
 
-  // Sync local projects to Supabase if logged in (preserving real inPortfolio status)
+  // Sync local-only projects to Supabase if logged in
+  // Only upsert projects that don't already exist in Supabase (cloud is authoritative)
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (session?.user && localProjects.length > 0) {
-      for (const lp of localProjects) {
+      const cloudIds = new Set(cloudProjects.map((p) => p.id));
+      const onlyLocal = localProjects.filter((lp) => !cloudIds.has(lp.id));
+      for (const lp of onlyLocal) {
         await supabase.from('user_projects').upsert({
           id: lp.id,
           user_id: session.user.id,
@@ -675,13 +686,14 @@ export async function deleteUserProjectFromStorage(id: string): Promise<void> {
     }
   } catch (e) {}
 
-  // Delete from localStorage
+  // Delete from localStorage (user-scoped key)
   try {
-    const saved = localStorage.getItem('webcad_user_projects');
+    const { data: { session } } = await supabase.auth.getSession();
+    const projectsKey = session?.user?.id ? `webcad_user_projects_${session.user.id}` : 'webcad_user_projects';
+    const saved = localStorage.getItem(projectsKey);
     if (saved) {
-      const projects: SavedUserProject[] = JSON.parse(saved);
-      const updated = projects.filter((p) => p.id !== id && p.name !== id);
-      localStorage.setItem('webcad_user_projects', JSON.stringify(updated));
+      const updated = (JSON.parse(saved) as SavedUserProject[]).filter((p) => p.id !== id);
+      localStorage.setItem(projectsKey, JSON.stringify(updated));
     }
   } catch (e) {}
 }
@@ -711,7 +723,11 @@ export async function saveUserProfileToDatabase(profile: UserProfileData): Promi
   }
 
   try {
-    localStorage.setItem('webcad_user_profile', JSON.stringify(profile));
+    const { data: { session } } = await supabase.auth.getSession();
+    const profileKey = session?.user?.id
+      ? `webcad_user_profile_${session.user.id}`
+      : 'webcad_user_profile';
+    localStorage.setItem(profileKey, JSON.stringify(profile));
   } catch (e) {}
 
   try {
@@ -891,35 +907,40 @@ export async function getPublicProfileAndProjectsBySlug(slug: string): Promise<{
         const u = session.user;
         const meta = u.user_metadata || {};
         foundProfile = {
-          fullName: meta.full_name || u.email?.split('@')[0] || 'Roger César',
-          email: u.email || 'rogercsardev@gmail.com',
-          phone: meta.phone || '65992693812',
-          profession: meta.profession || 'Desenvolvedor de Games',
-          address: meta.address || 'R. Onze, 70',
-          city: meta.city || 'Cuiabá',
-          state: meta.state || 'MT',
-          zipCode: meta.zipCode || '78051-420',
+          fullName: meta.full_name || u.email?.split('@')[0] || '',
+          email: u.email || '',
+          phone: meta.phone || '',
+          profession: meta.profession || '',
+          address: meta.address || '',
+          city: meta.city || '',
+          state: meta.state || '',
+          zipCode: meta.zipCode || '',
           avatarUrl: meta.avatar_url || '',
-          plan: meta.plan || 'enterprise'
+          plan: meta.plan || 'free'
         };
       }
     } catch (e) {}
   }
 
-  // Merge local storage profile data (especially avatarUrl photo uploaded locally)
+  // Merge per-user localStorage cache (especially avatarUrl photo uploaded locally)
   try {
-    const saved = localStorage.getItem('webcad_user_profile');
+    const { data: { session } } = await supabase.auth.getSession();
+    const profileKey = session?.user?.id
+      ? `webcad_user_profile_${session.user.id}`
+      : null;
+    const saved = profileKey ? localStorage.getItem(profileKey) : null;
     if (saved) {
       const localProf: UserProfileData = JSON.parse(saved);
       if (foundProfile) {
         foundProfile = {
           ...foundProfile,
-          avatarUrl: localProf.avatarUrl || foundProfile.avatarUrl || '',
-          fullName: (foundProfile.fullName && foundProfile.fullName !== 'Usuário WebCAD') ? foundProfile.fullName : (localProf.fullName || 'Roger César'),
-          profession: (foundProfile.profession && foundProfile.profession !== 'Arquiteto / Engenheiro') ? foundProfile.profession : (localProf.profession || 'Desenvolvedor de Games'),
-          phone: foundProfile.phone || localProf.phone || '65992693812',
-          city: foundProfile.city || localProf.city || 'Cuiabá',
-          state: foundProfile.state || localProf.state || 'MT'
+          // Prefer Supabase/DB values but fill blanks from local cache
+          avatarUrl: foundProfile.avatarUrl || localProf.avatarUrl || '',
+          fullName: foundProfile.fullName || localProf.fullName || '',
+          profession: foundProfile.profession || localProf.profession || '',
+          phone: foundProfile.phone || localProf.phone || '',
+          city: foundProfile.city || localProf.city || '',
+          state: foundProfile.state || localProf.state || ''
         };
       } else {
         foundProfile = localProf;
@@ -986,47 +1007,17 @@ export async function getClientsFromStorage(): Promise<Client[]> {
     console.warn('Supabase clients fetch notice:', err);
   }
 
-  // Fallback to localStorage
-  try {
-    const saved = localStorage.getItem('webcad_clients');
-    if (saved) {
-      const localClients: Client[] = JSON.parse(saved);
-      // Merge unique by ID
-      const existingIds = new Set(clients.map(c => c.id));
-      localClients.forEach(lc => {
-        if (!existingIds.has(lc.id)) {
-          clients.push(lc);
-        }
-      });
-    }
-  } catch (e) {}
-
-  // If completely empty, provide default initial sample client
+  // Fallback to localStorage (user-scoped — won't read another user's clients)
   if (clients.length === 0) {
-    const initialClients: Client[] = [
-      {
-        id: 'client_sample_01',
-        name: 'Construtora & Incorporadora Vanguarda',
-        email: 'contato@vanguarda.com.br',
-        phone: '(65) 99876-5432',
-        company: 'Vanguarda Empreendimentos',
-        notes: 'Cliente corporativo para projetos residenciais e loteamentos.',
-        createdAt: new Date().toLocaleDateString('pt-BR')
-      },
-      {
-        id: 'client_sample_02',
-        name: 'Dra. Mariana Fonseca',
-        email: 'mariana.fonseca@med.com.br',
-        phone: '(11) 98765-4321',
-        company: 'Clínica Fonseca',
-        notes: 'Reforma de interiores para consultório e residência unifamiliar.',
-        createdAt: new Date().toLocaleDateString('pt-BR')
-      }
-    ];
     try {
-      localStorage.setItem('webcad_clients', JSON.stringify(initialClients));
+      const { data: { session } } = await supabase.auth.getSession();
+      const clientsKey = session?.user?.id ? `webcad_clients_${session.user.id}` : null;
+      const saved = clientsKey ? localStorage.getItem(clientsKey) : null;
+      if (saved) {
+        const localClients: Client[] = JSON.parse(saved);
+        clients = localClients;
+      }
     } catch (e) {}
-    return initialClients;
   }
 
   return clients;
@@ -1058,12 +1049,14 @@ export async function saveClientToStorage(clientData: {
     updatedAt: dateStr
   };
 
-  // 1. Save to localStorage
+  // 1. Save to localStorage (user-scoped key)
   try {
-    const saved = localStorage.getItem('webcad_clients');
+    const { data: { session } } = await supabase.auth.getSession();
+    const clientsKey = session?.user?.id ? `webcad_clients_${session.user.id}` : 'webcad_clients';
+    const saved = localStorage.getItem(clientsKey);
     const list: Client[] = saved ? JSON.parse(saved) : [];
     const updated = [clientRecord, ...list.filter(c => c.id !== id)];
-    localStorage.setItem('webcad_clients', JSON.stringify(updated));
+    localStorage.setItem(clientsKey, JSON.stringify(updated));
   } catch (e) {}
 
   // 2. Sync to Supabase if authenticated
@@ -1091,11 +1084,13 @@ export async function saveClientToStorage(clientData: {
  */
 export async function deleteClientFromStorage(clientId: string): Promise<boolean> {
   try {
-    const saved = localStorage.getItem('webcad_clients');
+    const { data: { session } } = await supabase.auth.getSession();
+    const clientsKey = session?.user?.id ? `webcad_clients_${session.user.id}` : 'webcad_clients';
+    const saved = localStorage.getItem(clientsKey);
     if (saved) {
       const list: Client[] = JSON.parse(saved);
       const updated = list.filter(c => c.id !== clientId);
-      localStorage.setItem('webcad_clients', JSON.stringify(updated));
+      localStorage.setItem(clientsKey, JSON.stringify(updated));
     }
   } catch (e) {}
 

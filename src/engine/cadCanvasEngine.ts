@@ -621,7 +621,7 @@ export class CadCanvasEngine {
     } else if (data.projectType === 'games') {
       this.state.gridSize = 1.0;
       this.state.snapToGrid = true;
-    } else if (data.projectType === 'engineering' || data.projectType === 'interior_design') {
+    } else if (data.projectType === 'engineering') {
       this.state.gridSize = 0.25;
       this.state.snapToGrid = true;
     } else if (data.projectType === 'architecture') {
@@ -1522,7 +1522,7 @@ export class CadCanvasEngine {
             const items = savedJson ? JSON.parse(savedJson) : [];
             const fallbackFound = items.find((c: any) => c.id === this.state.currentTool);
             if (fallbackFound) placeObj(fallbackFound);
-          } catch (e) {}
+          } catch (e) { }
         }
       });
     }
@@ -1923,8 +1923,8 @@ export class CadCanvasEngine {
           fl.type === 'TILE'
             ? 'rgba(59, 130, 246, 0.15)'
             : fl.type === 'GRASS'
-            ? 'rgba(34, 197, 94, 0.2)'
-            : 'rgba(217, 119, 6, 0.15)';
+              ? 'rgba(34, 197, 94, 0.2)'
+              : 'rgba(217, 119, 6, 0.15)';
         ctx.fillRect(rx, ry, fw, fh);
 
         ctx.strokeStyle = isSelected ? '#06b6d4' : '#52525b';

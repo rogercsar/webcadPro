@@ -17,41 +17,50 @@ function getDracoLoader(): DRACOLoader {
 }
 
 // Create material library
+// Helper: create a CanvasTexture synchronously from a procedural canvas
+// This avoids the async TextureLoader.load() which causes GLTFExporter to fail
+// with 'No valid image data found' when the texture hasn't loaded yet.
+function createProceduralCanvasTexture(
+  type: Parameters<typeof generateProceduralTexture>[0]
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  // Re-draw into a fresh canvas so we have the element (not a data URL)
+  const src = generateProceduralTexture(type as any);
+  const img = new Image();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  // Draw asynchronously for viewport rendering; canvas already has size for exporter
+  img.onload = () => {
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(img, 0, 0);
+      tex.needsUpdate = true;
+    }
+  };
+  img.src = src;
+  return tex;
+}
+
 export function createMaterialLibrary() {
-  const woodTextureCanvas = generateProceduralTexture('wood');
-  const woodTexture = new THREE.TextureLoader().load(woodTextureCanvas);
-  woodTexture.wrapS = THREE.RepeatWrapping;
-  woodTexture.wrapT = THREE.RepeatWrapping;
+  const woodTexture = createProceduralCanvasTexture('wood');
   woodTexture.repeat.set(3, 3);
 
-  const tileTextureCanvas = generateProceduralTexture('tile');
-  const tileTexture = new THREE.TextureLoader().load(tileTextureCanvas);
-  tileTexture.wrapS = THREE.RepeatWrapping;
-  tileTexture.wrapT = THREE.RepeatWrapping;
+  const tileTexture = createProceduralCanvasTexture('tile');
   tileTexture.repeat.set(4, 4);
 
-  const marbleTextureCanvas = generateProceduralTexture('marble');
-  const marbleTexture = new THREE.TextureLoader().load(marbleTextureCanvas);
-  marbleTexture.wrapS = THREE.RepeatWrapping;
-  marbleTexture.wrapT = THREE.RepeatWrapping;
+  const marbleTexture = createProceduralCanvasTexture('marble');
   marbleTexture.repeat.set(2, 2);
 
-  const wallTextureCanvas = generateProceduralTexture('wall' as any);
-  const wallTexture = new THREE.TextureLoader().load(wallTextureCanvas);
-  wallTexture.wrapS = THREE.RepeatWrapping;
-  wallTexture.wrapT = THREE.RepeatWrapping;
+  const wallTexture = createProceduralCanvasTexture('wall' as any);
   wallTexture.repeat.set(4, 4);
 
-  const poolTileCanvas = generateProceduralTexture('pool_tile' as any);
-  const poolTileTexture = new THREE.TextureLoader().load(poolTileCanvas);
-  poolTileTexture.wrapS = THREE.RepeatWrapping;
-  poolTileTexture.wrapT = THREE.RepeatWrapping;
+  const poolTileTexture = createProceduralCanvasTexture('pool_tile' as any);
   poolTileTexture.repeat.set(4, 4);
 
-  const poolWaterCanvas = generateProceduralTexture('pool_water' as any);
-  const poolWaterTexture = new THREE.TextureLoader().load(poolWaterCanvas);
-  poolWaterTexture.wrapS = THREE.RepeatWrapping;
-  poolWaterTexture.wrapT = THREE.RepeatWrapping;
+  const poolWaterTexture = createProceduralCanvasTexture('pool_water' as any);
   poolWaterTexture.repeat.set(2, 2);
 
   return {

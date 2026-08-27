@@ -29,18 +29,6 @@ export type ToolType =
   | 'VALVE'
   | 'TAP'
   | 'LAMP'
-  | 'BED'
-  | 'WARDROBE'
-  | 'SOFA'
-  | 'TV'
-  | 'TABLE'
-  | 'TOILET'
-  | 'SHOWER'
-  | 'SINK_KITCHEN'
-  | 'STOVE'
-  | 'FRIDGE'
-  | 'FLOOR_WOOD'
-  | 'FLOOR_TILE'
   | 'TREE'
   | 'FLOWER'
   | 'CAR_SEDAN'
@@ -67,6 +55,12 @@ export type ToolType =
   | 'GATE_SWING_DOUBLE'
   | 'GATE_SLIDING_LARGE'
   | 'GATE_AUTOMATIC_LARGE'
+  | 'OFFSET'
+  | 'POLYGON_FREEHAND'
+  | 'SYMBOL_NORTH'
+  | 'SYMBOL_SECTION'
+  | 'SYMBOL_SPAWN'
+  | 'SYMBOL_LIGHT'
   | (string & {});
 
 export type RoomZone = 'social' | 'private' | 'service';
@@ -163,16 +157,6 @@ export interface FloorPolygon {
 export interface ItemObject {
   id: string;
   type:
-    | 'BED'
-    | 'WARDROBE'
-    | 'SOFA'
-    | 'TV'
-    | 'TABLE'
-    | 'TOILET'
-    | 'SHOWER'
-    | 'SINK_KITCHEN'
-    | 'STOVE'
-    | 'FRIDGE'
     | 'LAMP'
     | 'TREE'
     | 'FLOWER'
@@ -187,6 +171,10 @@ export interface ItemObject {
     | 'WINDOW_LARGE'
     | 'ARCH'
     | 'OUTLET'
+    | 'SYMBOL_NORTH'
+    | 'SYMBOL_SECTION'
+    | 'SYMBOL_SPAWN'
+    | 'SYMBOL_LIGHT'
     | (string & {});
   x: number;
   y: number;
@@ -218,7 +206,7 @@ export interface RoofPolygon {
   layerId?: string;
 }
 
-export type ProjectType = 'architecture' | 'engineering' | 'interior_design' | 'games';
+export type ProjectType = 'architecture' | 'engineering' | 'games' | 'interior_design';
 
 export interface Client {
   id: string;
@@ -231,6 +219,40 @@ export interface Client {
   updatedAt?: string;
 }
 
+export interface PolygonObject {
+  id: string;
+  points: Point2D[];
+  height?: number; // Extrusion height on Z axis
+  elevation?: number; // Base offset from ground
+  materials?: {
+    top?: string;
+    bottom?: string;
+    sides?: string;
+  };
+  label?: string;
+  layerId?: string;
+  bimData?: BimMetadata;
+}
+
+export interface Viewport {
+  id: string;
+  type: '2D_PLAN' | '3D_VIEW' | 'ELEVATION';
+  x: number; // Position on sheet
+  y: number;
+  width: number;
+  height: number;
+  scale?: number; // e.g. 100 for 1:100
+}
+
+export interface SheetLayout {
+  id: string;
+  name: string;
+  size: 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
+  orientation: 'PORTRAIT' | 'LANDSCAPE';
+  viewports: Viewport[];
+  titleBlockData?: Record<string, string>;
+}
+
 export interface CadProject {
   id: string;
   name: string;
@@ -239,11 +261,23 @@ export interface CadProject {
   clientId?: string;
   clientName?: string;
   chains: WallChain[];
-  chainProperties?: Record<number, { height: number; thickness: number }>;
+  chainProperties?: Record<number, { 
+    height: number; 
+    thickness: number;
+    materials?: {
+      front?: string;
+      back?: string;
+      ends?: string;
+      top?: string;
+      bottom?: string;
+    };
+  }>;
   hostedObjs: HostedObject[];
   floors: FloorPolygon[];
+  polygons?: PolygonObject[];
   items: ItemObject[];
   wiresPipes: WireOrPipe[];
   roofs?: RoofPolygon[];
   layers?: Layer[];
+  sheetLayouts?: SheetLayout[];
 }
