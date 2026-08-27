@@ -134,7 +134,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const features = [
     {
       icon: Sparkles,
-      title: 'Render 3D Fotorrealista & SSAO',
+      title: 'Render 3D Dinâmico & SSAO',
       desc: 'Mapeamento ACES Filmic, sombras suaves 2K, oclusão ambiental (SSAO) e materiais PBR calibrados em tempo real.'
     },
     {
@@ -159,7 +159,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     },
     {
       icon: Gamepad2,
-      title: 'Exportação 3D (GLB) para Games',
+      title: 'Exportação 3D (GLB & OBJ) para Games',
       desc: 'Exporte cenários e modelos 3D com metadata BIM pronta para Unreal Engine, Unity e Godot.'
     },
     {
@@ -334,28 +334,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <div className="relative z-10 max-w-6xl mx-auto px-6 py-4">
 
         {/* Hero Section */}
-        <header className="flex flex-col items-center text-center mt-8 mb-20 max-w-4xl mx-auto">
-          {/* Release Highlights Pill */}
-          {/*<div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-800/80 text-cyan-300 text-xs font-semibold mb-6 shadow-md">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" style={{ animationDuration: '4s' }} />
-            <span>Novo: Render 3D ACES Filmic + SSAO, Telhados Automáticos & Módulo de Clientes CRM</span>
-          </div>*/}
+        <header className="flex flex-col items-center text-center mt-12 mb-20 max-w-4xl mx-auto px-4">
 
-          <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-tight mb-6">
-            Projetos 2D & 3D Fotorrealistas <br />
+          <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-[1.1] mb-6">
+            Projetos 2D & 3D Dinâmicos <br className="hidden sm:inline" />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-indigo-300 to-emerald-400">
               Direto no seu Navegador.
             </span>
           </h1>
 
-          <p className="text-zinc-300 text-sm sm:text-base leading-relaxed mb-8 max-w-2xl">
-            A ferramenta CAD e BIM moderna para <strong className="text-white">Arquitetura</strong>, <strong className="text-white">Engenharia</strong>, <strong className="text-white">Interiores</strong> e <strong className="text-white">Games</strong>. Crie plantas inteligentes com telhados automáticos, gerencie clientes e exporte em <span className="text-cyan-400 font-semibold">GLB (3D)</span> e <span className="text-emerald-400 font-semibold">DXF (AutoCAD)</span>.
+          <p className="text-zinc-300 text-base sm:text-lg leading-relaxed mb-10 max-w-2xl font-normal">
+            A suíte moderna para <strong className="text-white font-semibold">Arquitetura</strong>, <strong className="text-white font-semibold">Engenharia</strong>, <strong className="text-white font-semibold">Interiores</strong> e <strong className="text-white font-semibold">Games</strong>. Desenvolva plantas inteligentes, gerencie clientes e exporte em <span className="text-cyan-400 font-semibold">GLB (3D)</span> e <span className="text-emerald-400 font-semibold">DXF</span>.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
             <button
               onClick={onEnterEditor}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-3.5 bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 text-zinc-950 font-bold text-sm rounded-xl shadow-xl shadow-cyan-950/60 transition-all transform hover:-translate-y-0.5 cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-8 py-4 bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 text-zinc-950 font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer"
             >
               <span>Começar a Projetar Grátis</span>
               <ArrowRight className="w-4 h-4" />
@@ -365,10 +360,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 const el = document.getElementById('render-3d');
                 el?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="w-full sm:w-auto px-6 py-3.5 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold text-sm rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-7 py-4 bg-zinc-900/80 hover:bg-zinc-800/90 border border-zinc-700/80 hover:border-zinc-600 text-zinc-200 font-semibold text-sm rounded-xl transition-all backdrop-blur-md cursor-pointer flex items-center justify-center gap-2"
             >
               <Eye className="w-4 h-4 text-cyan-400" />
-              <span>Conhecer o Render 3D</span>
+              <span>Conhecer o Visualizador 3D</span>
             </button>
           </div>
         </header>
@@ -410,7 +405,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
 
         {/* 2. SHOWCASE DO RENDERIZADOR 3D FOTORREALISTA */}
-        <section id="render-3d" className="mb-24 scroll-mt-24">
+        {/*<section id="render-3d" className="mb-24 scroll-mt-24">
           <div className="bg-gradient-to-r from-zinc-900 via-zinc-900 to-indigo-950/50 border border-zinc-800 rounded-3xl p-8 sm:p-12 shadow-2xl relative overflow-hidden">
             <div className="flex flex-col lg:flex-row items-center gap-8 justify-between">
               <div className="flex flex-col gap-4 max-w-xl">
@@ -496,7 +491,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </div>
           </div>
-        </section>
+        </section>*/}
 
         {/* 3. SHOWCASE DE CRM E GESTÃO DE CLIENTES */}
         <section id="crm-clientes" className="mb-24 scroll-mt-24">
