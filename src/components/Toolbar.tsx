@@ -30,12 +30,14 @@ import {
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
+import { exportProjectToPDF } from '../engine/pdfExporter';
 
 interface ToolbarProps {
   currentTool: ToolType;
   onSelectTool: (tool: ToolType) => void;
   onUndo: () => void;
   onRedo: () => void;
+  onSave?: () => void;
   onOpen3D: () => void;
   onExportGLB: () => void;
   onOpenBimReport: () => void;
@@ -53,6 +55,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onSelectTool,
   onUndo,
   onRedo,
+  onSave,
   onOpen3D,
   onExportGLB,
   onOpenBimReport,
@@ -69,14 +72,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const gltfInputRef = useRef<HTMLInputElement | null>(null);
 
-  const toggleMenu = (menu: string) => {
-    if (activeMenu === menu) {
-      setActiveMenu(null);
-      setIsAlignSubmenuOpen(false);
-    } else {
-      setActiveMenu(menu);
-      setIsAlignSubmenuOpen(false);
-    }
+  const toggleMenu = (menuName: string) => {
+    setActiveMenu(activeMenu === menuName ? null : menuName);
   };
 
   // Close active menu automatically when clicking anywhere else on the screen
@@ -97,6 +94,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   }, [activeMenu]);
 
   const handleSave = () => {
+    if (onSave) {
+      onSave();
+      setActiveMenu(null);
+      return;
+    }
     if (!engine) return;
     const projectData = {
       chains: engine.chains,
@@ -141,6 +143,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     link.href = URL.createObjectURL(blob);
     link.download = `webcad_projeto_${Date.now()}.dxf`;
     link.click();
+    setActiveMenu(null);
+  };
+
+  const handleExportPDF = () => {
+    if (!engine) return;
+    const data = {
+      chains: engine.chains,
+      chainProperties: engine.chainProperties,
+      hostedObjs: engine.hostedObjs,
+      floors: engine.floors,
+      items: engine.items,
+      wiresPipes: engine.wiresPipes
+    };
+    exportProjectToPDF(data, 'Projeto WebCAD');
     setActiveMenu(null);
   };
 
@@ -236,6 +252,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 <Upload className="w-3.5 h-3.5 text-indigo-400" /> Importar Modelo 3D (.glb)
               </button>
               <button
+                onClick={handleExportPDF}
+                className="w-full text-left px-3 py-1.5 hover:bg-amber-600/30 text-amber-300 flex items-center gap-2 font-medium"
+              >
+                <Download className="w-3.5 h-3.5 text-amber-400" /> Exportar PDF
+              </button>
+              <button
                 onClick={() => { window.print(); setActiveMenu(null); }}
                 className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
               >
@@ -310,12 +332,41 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               >
                 Parede
               </button>
+              <div className="h-px bg-zinc-800 my-1" />
+              <div className="px-3 py-1 text-[10px] font-bold text-amber-400 uppercase tracking-wider">
+                Telhados & Coberturas
+              </div>
               <button
-                onClick={() => { onSelectTool('ROOF'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+                onClick={() => { onSelectTool('ROOF_CAIXOTE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
               >
-                Telhado
+                <span>🏢 Telhado Caixote (Platibanda)</span>
               </button>
+              <button
+                onClick={() => { onSelectTool('ROOF_HIPPED'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
+              >
+                <span>🏠 Telhado 4 Águas (Colonial)</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('ROOF_GABLE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
+              >
+                <span>🏠 Telhado 2 Águas (Gable)</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('ROOF_SHED'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
+              >
+                <span>🏠 Telhado 1 Água (Meia-Água)</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('ROOF_GLASS'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1 hover:bg-cyan-950/30 text-zinc-300 hover:text-cyan-300 flex items-center justify-between text-xs"
+              >
+                <span>🪟 Cobertura Vidro / Pergolado</span>
+              </button>
+              <div className="h-px bg-zinc-800 my-1" />
               <button
                 onClick={() => { onSelectTool('TEXT'); setActiveMenu(null); }}
                 className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"

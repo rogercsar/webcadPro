@@ -18,22 +18,22 @@ ON CONFLICT (id) DO UPDATE SET public = true;
 
 -- 2. POLITICAS DE SEGURANÇA (RLS) PARA O BUCKET 'custom-cad-objects'
 
--- Permitir leitura pública dos modelos 3D e texturas
+DROP POLICY IF EXISTS "Permitir Leitura Pública de Objetos 3D" ON storage.objects;
 CREATE POLICY "Permitir Leitura Pública de Objetos 3D"
 ON storage.objects FOR SELECT
 USING (bucket_id = 'custom-cad-objects');
 
--- Permitir upload de arquivos no bucket (usuários autenticados ou anônimos)
+DROP POLICY IF EXISTS "Permitir Upload de Objetos 3D" ON storage.objects;
 CREATE POLICY "Permitir Upload de Objetos 3D"
 ON storage.objects FOR INSERT
 WITH CHECK (bucket_id = 'custom-cad-objects');
 
--- Permitir atualização dos arquivos no bucket
+DROP POLICY IF EXISTS "Permitir Atualização de Objetos 3D" ON storage.objects;
 CREATE POLICY "Permitir Atualização de Objetos 3D"
 ON storage.objects FOR UPDATE
 USING (bucket_id = 'custom-cad-objects');
 
--- Permitir exclusão dos arquivos no bucket
+DROP POLICY IF EXISTS "Permitir Exclusão de Objetos 3D" ON storage.objects;
 CREATE POLICY "Permitir Exclusão de Objetos 3D"
 ON storage.objects FOR DELETE
 USING (bucket_id = 'custom-cad-objects');
@@ -56,29 +56,26 @@ CREATE TABLE IF NOT EXISTS public.custom_cad_objects (
 -- Ativar RLS na tabela custom_cad_objects
 ALTER TABLE public.custom_cad_objects ENABLE ROW LEVEL SECURITY;
 
--- Políticas de RLS para a tabela custom_cad_objects
-
--- Leitura: Usuário visualiza seus próprios objetos ou objetos públicos
+DROP POLICY IF EXISTS "Usuários leem seus próprios objetos 3D" ON public.custom_cad_objects;
 CREATE POLICY "Usuários leem seus próprios objetos 3D"
 ON public.custom_cad_objects FOR SELECT
 USING (auth.uid() = user_id OR user_id IS NULL);
 
--- Inserção: Usuário pode criar novos objetos 3D
+DROP POLICY IF EXISTS "Usuários criam seus próprios objetos 3D" ON public.custom_cad_objects;
 CREATE POLICY "Usuários criam seus próprios objetos 3D"
 ON public.custom_cad_objects FOR INSERT
 WITH CHECK (auth.uid() = user_id OR auth.uid() IS NOT NULL);
 
--- Atualização: Usuário pode atualizar seus objetos 3D
+DROP POLICY IF EXISTS "Usuários atualizam seus próprios objetos 3D" ON public.custom_cad_objects;
 CREATE POLICY "Usuários atualizam seus próprios objetos 3D"
 ON public.custom_cad_objects FOR UPDATE
 USING (auth.uid() = user_id);
 
--- Exclusão: Usuário pode deletar seus objetos 3D
+DROP POLICY IF EXISTS "Usuários deletam seus próprios objetos 3D" ON public.custom_cad_objects;
 CREATE POLICY "Usuários deletam seus próprios objetos 3D"
 ON public.custom_cad_objects FOR DELETE
 USING (auth.uid() = user_id);
 
--- Índice para busca rápida por usuário
 CREATE INDEX IF NOT EXISTS idx_custom_cad_objects_user_id ON public.custom_cad_objects(user_id);
 
 
@@ -90,28 +87,91 @@ CREATE TABLE IF NOT EXISTS public.user_projects (
   area NUMERIC DEFAULT 0,
   rooms_count INT DEFAULT 0,
   data JSONB NOT NULL,
+  in_portfolio BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Garantir adição da coluna in_portfolio caso a tabela já existisse
+ALTER TABLE public.user_projects ADD COLUMN IF NOT EXISTS in_portfolio BOOLEAN DEFAULT false;
+
 -- Ativar RLS na tabela user_projects
 ALTER TABLE public.user_projects ENABLE ROW LEVEL SECURITY;
 
--- Políticas de RLS para user_projects
+-- Políticas de RLS para user_projects (permitindo leitura pública de projetos no portfólio)
+DROP POLICY IF EXISTS "Usuários leem seus próprios projetos CAD" ON public.user_projects;
 CREATE POLICY "Usuários leem seus próprios projetos CAD"
 ON public.user_projects FOR SELECT
-USING (auth.uid() = user_id OR user_id IS NULL);
+USING (auth.uid() = user_id OR user_id IS NULL OR in_portfolio = true OR (data->>'inPortfolio')::boolean = true);
 
+DROP POLICY IF EXISTS "Usuários criam seus próprios projetos CAD" ON public.user_projects;
 CREATE POLICY "Usuários criam seus próprios projetos CAD"
 ON public.user_projects FOR INSERT
 WITH CHECK (auth.uid() = user_id OR auth.uid() IS NOT NULL);
 
+DROP POLICY IF EXISTS "Usuários atualizam seus próprios projetos CAD" ON public.user_projects;
 CREATE POLICY "Usuários atualizam seus próprios projetos CAD"
 ON public.user_projects FOR UPDATE
 USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Usuários deletam seus próprios projetos CAD" ON public.user_projects;
 CREATE POLICY "Usuários deletam seus próprios projetos CAD"
 ON public.user_projects FOR DELETE
 USING (auth.uid() = user_id);
 
 CREATE INDEX IF NOT EXISTS idx_user_projects_user_id ON public.user_projects(user_id);
+
+
+-- 5. TABELA DE PERFIS DE USUÁRIOS (USER PROFILES)
+CREATE TABLE IF NOT EXISTS public.user_profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  slug TEXT UNIQUE NOT NULL,
+  full_name TEXT,
+  email TEXT,
+  phone TEXT,
+  profession TEXT,
+  address TEXT,
+  city TEXT,
+  state TEXT,
+  zip_code TEXT,
+  avatar_url TEXT,
+  plan TEXT DEFAULT 'enterprise',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Permitir Leitura Pública de Perfis" ON public.user_profiles;
+CREATE POLICY "Permitir Leitura Pública de Perfis"
+ON public.user_profiles FOR SELECT
+USING (true);
+
+DROP POLICY IF EXISTS "Usuários gerenciam seu próprio perfil" ON public.user_profiles;
+CREATE POLICY "Usuários gerenciam seu próprio perfil"
+ON public.user_profiles FOR ALL
+USING (auth.uid() = id);
+
+CREATE INDEX IF NOT EXISTS idx_user_profiles_slug ON public.user_profiles(slug);
+
+
+-- 6. TABELA DE CLIENTES (CLIENTS MANAGEMENT)
+CREATE TABLE IF NOT EXISTS public.clients (
+  id TEXT PRIMARY KEY,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  company TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Usuários gerenciam seus próprios clientes" ON public.clients;
+CREATE POLICY "Usuários gerenciam seus próprios clientes"
+ON public.clients FOR ALL
+USING (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_clients_user_id ON public.clients(user_id);

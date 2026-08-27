@@ -8,6 +8,12 @@ export type ToolType =
   | 'ARCH'
   | 'OUTLET'
   | 'ROOF'
+  | 'ROOF_HIPPED'
+  | 'ROOF_GABLE'
+  | 'ROOF_SHED'
+  | 'ROOF_CAIXOTE'
+  | 'ROOF_MANSARD'
+  | 'ROOF_GLASS'
   | 'TEXT'
   | 'ERASER'
   | 'EXTEND'
@@ -48,6 +54,11 @@ export type ToolType =
   | 'TERRAIN_ASPHALT'
   | 'TERRAIN_TILES'
   | 'TERRAIN_WOOD'
+  | 'POOL_INGROUND_TILE'
+  | 'POOL_RAISED_FIBER'
+  | 'POOL_ROUND_SPA'
+  | 'RIVER_STREAM'
+  | 'OCEAN_BEACH'
   | 'PLAYER_SPAWN'
   | 'ENEMY_SPAWN'
   | 'CHECKPOINT'
@@ -177,20 +188,41 @@ export interface WireOrPipe {
   bimData?: BimMetadata;
 }
 
+export type RoofType = 'HIPPED' | 'GABLE' | 'SHED' | 'CAIXOTE' | 'MANSARD' | 'GLASS';
+
 export interface RoofPolygon {
   id: string;
   x1: number;
   y1: number;
   x2: number;
   y2: number;
-  pitch: number;
+  pitch?: number;
+  roofType?: RoofType;
+  overhang?: number;
+  label?: string;
   layerId?: string;
+}
+
+export type ProjectType = 'architecture' | 'engineering' | 'interior_design' | 'games';
+
+export interface Client {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface CadProject {
   id: string;
   name: string;
   description?: string;
+  projectType?: ProjectType;
+  clientId?: string;
+  clientName?: string;
   chains: WallChain[];
   chainProperties?: Record<number, { height: number; thickness: number }>;
   hostedObjs: HostedObject[];

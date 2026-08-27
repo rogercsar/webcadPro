@@ -8,7 +8,10 @@ import {
   Point2D,
   FloorType,
   Layer,
-  RoofPolygon
+  RoofPolygon,
+  RoofType,
+  ProjectType,
+  BimMetadata
 } from '../lib/types';
 import { getCustomItemsFromDB } from '../lib/storage';
 
@@ -34,6 +37,7 @@ export interface CanvasState {
   selectedItemIndex: number;
   selectedChainIndex: number;
   selectedFloorIndex: number;
+  selectedRoofIndex: number;
   selectedTextIndex: number;
   selectedHostedIndex: number;
   selectedItemIndices: number[];
@@ -91,6 +95,7 @@ export class CadCanvasEngine {
     selectedItemIndex: -1,
     selectedChainIndex: -1,
     selectedFloorIndex: -1,
+    selectedRoofIndex: -1,
     selectedTextIndex: -1,
     selectedHostedIndex: -1,
     selectedItemIndices: [],
@@ -106,6 +111,7 @@ export class CadCanvasEngine {
   private isDraggingItem = false;
   private isDraggingText = false;
   private isDraggingFloor = false;
+  private isDraggingRoof = false;
   private isDraggingHosted = false;
   private isSelectingBox = false;
   private selectionBoxStart: Point2D | null = null;
@@ -315,7 +321,14 @@ export class CadCanvasEngine {
     }
 
     if (deletedCount === 0) {
-      if (this.state.selectedItemIndex !== -1) {
+      if (this.state.selectedRoofIndex !== -1) {
+        const r = this.roofs[this.state.selectedRoofIndex];
+        if (r && !this.isLayerLocked(r.layerId || 'layer-alvenaria')) {
+          this.roofs.splice(this.state.selectedRoofIndex, 1);
+          this.state.selectedRoofIndex = -1;
+          deletedCount++;
+        }
+      } else if (this.state.selectedItemIndex !== -1) {
         const item = this.items[this.state.selectedItemIndex];
         if (item && !this.isLayerLocked(item.layerId || 'layer-mobiliario')) {
           this.items.splice(this.state.selectedItemIndex, 1);
@@ -376,6 +389,30 @@ export class CadCanvasEngine {
   }
 
   public moveSelection(dx: number, dy: number) {
+    if (this.state.selectedRoofIndex !== -1 && this.roofs[this.state.selectedRoofIndex]) {
+      const rf = this.roofs[this.state.selectedRoofIndex];
+      if (!this.isLayerLocked(rf.layerId || 'layer-alvenaria')) {
+        rf.x1 += dx;
+        rf.x2 += dx;
+        rf.y1 += dy;
+        rf.y2 += dy;
+        this.saveStateToHistory();
+        this.render();
+        return;
+      }
+    }
+    if (this.state.selectedFloorIndex !== -1 && this.floors[this.state.selectedFloorIndex]) {
+      const fl = this.floors[this.state.selectedFloorIndex];
+      if (!this.isLayerLocked(fl.layerId || 'layer-alvenaria')) {
+        fl.x1 += dx;
+        fl.x2 += dx;
+        fl.y1 += dy;
+        fl.y2 += dy;
+        this.saveStateToHistory();
+        this.render();
+        return;
+      }
+    }
     if (this.state.selectedItemIndex !== -1 && this.items[this.state.selectedItemIndex]) {
       const item = this.items[this.state.selectedItemIndex];
       if (this.isLayerLocked(item.layerId || 'layer-mobiliario')) return;
@@ -383,14 +420,18 @@ export class CadCanvasEngine {
       item.y += dy;
       this.saveStateToHistory();
       this.render();
-    } else if (this.state.selectedTextIndex !== -1 && this.texts[this.state.selectedTextIndex]) {
-      const t = this.texts[this.state.selectedTextIndex];
-      if (this.isLayerLocked(t.layerId || 'layer-texto')) return;
-      t.x += dx;
-      t.y += dy;
+      return;
+    }
+    if (this.state.selectedTextIndex !== -1 && this.texts[this.state.selectedTextIndex]) {
+      const txt = this.texts[this.state.selectedTextIndex];
+      if (this.isLayerLocked(txt.layerId || 'layer-texto')) return;
+      txt.x += dx;
+      txt.y += dy;
       this.saveStateToHistory();
       this.render();
-    } else if (this.state.selectedChainIndex !== -1 && this.chains[this.state.selectedChainIndex]) {
+      return;
+    }
+    if (this.state.selectedChainIndex !== -1 && this.chains[this.state.selectedChainIndex]) {
       const chain = this.chains[this.state.selectedChainIndex];
       if (this.isLayerLocked((chain as any).layerId || 'layer-alvenaria')) return;
       chain.forEach((pt) => {
@@ -399,6 +440,7 @@ export class CadCanvasEngine {
       });
       this.saveStateToHistory();
       this.render();
+      return;
     }
   }
 
@@ -560,6 +602,9 @@ export class CadCanvasEngine {
     texts?: TextObject[];
     roofs?: RoofPolygon[];
     layers?: Layer[];
+    projectType?: ProjectType;
+    snapToGrid?: boolean;
+    gridSize?: number;
   }) {
     this.chains = data.chains || [];
     this.chainProperties = data.chainProperties || {};
@@ -570,8 +615,36 @@ export class CadCanvasEngine {
     this.texts = data.texts || [];
     this.roofs = data.roofs || [];
     if (data.layers) this.layers = data.layers;
+
+    if (data.gridSize) {
+      this.state.gridSize = data.gridSize;
+    } else if (data.projectType === 'games') {
+      this.state.gridSize = 1.0;
+      this.state.snapToGrid = true;
+    } else if (data.projectType === 'engineering' || data.projectType === 'interior_design') {
+      this.state.gridSize = 0.25;
+      this.state.snapToGrid = true;
+    } else if (data.projectType === 'architecture') {
+      this.state.gridSize = 0.5;
+      this.state.snapToGrid = true;
+    }
+
+    if (data.snapToGrid !== undefined) {
+      this.state.snapToGrid = data.snapToGrid;
+    }
+
     this.saveStateToHistory();
     this.render();
+    this.notifyStateChange();
+  }
+
+  public setGridSnap(snap: boolean, size?: number) {
+    this.state.snapToGrid = snap;
+    if (size !== undefined && size > 0) {
+      this.state.gridSize = size;
+    }
+    this.render();
+    this.notifyStateChange();
   }
 
   public handleKeyDown(e: KeyboardEvent) {
@@ -772,10 +845,17 @@ export class CadCanvasEngine {
         return;
       }
 
-      // Furniture Items hit
-      const hitItemIdx = this.items.findIndex(
-        (it) => !this.isLayerLocked(it.layerId || 'layer-mobiliario') && Math.hypot(it.x - worldP.x, it.y - worldP.y) < 1.2
-      );
+      // Furniture & Pool Items hit
+      const hitItemIdx = this.items.findIndex((it) => {
+        if (this.isLayerLocked(it.layerId || 'layer-mobiliario')) return false;
+        const halfW = (it.bimData?.width || (it.type === 'POOL_INGROUND_TILE' ? 4.0 : 1.5)) / 2;
+        const halfD = (it.bimData?.depth || (it.type === 'POOL_INGROUND_TILE' ? 8.0 : 1.5)) / 2;
+        const hitMargin = 0.5;
+        return (
+          Math.abs(worldP.x - it.x) <= halfW + hitMargin &&
+          Math.abs(worldP.y - it.y) <= halfD + hitMargin
+        );
+      });
 
       if (hitItemIdx !== -1) {
         this.state.selectedItemIndex = hitItemIdx;
@@ -805,6 +885,7 @@ export class CadCanvasEngine {
 
       if (hitFloorIdx !== -1) {
         this.state.selectedFloorIndex = hitFloorIdx;
+        this.state.selectedRoofIndex = -1;
         this.state.selectedItemIndex = -1;
         this.state.selectedChainIndex = -1;
         this.state.selectedTextIndex = -1;
@@ -814,6 +895,34 @@ export class CadCanvasEngine {
         this.dragOffset = {
           x: worldP.x - (fl.x1 + fl.x2) / 2,
           y: worldP.y - (fl.y1 + fl.y2) / 2
+        };
+        this.notifyStateChange();
+        this.render();
+        return;
+      }
+
+      // Roofs hit & Dragging / Selection!
+      const hitRoofIdx = this.roofs.findIndex(
+        (rf) =>
+          !this.isLayerLocked(rf.layerId || 'layer-alvenaria') &&
+          worldP.x >= Math.min(rf.x1, rf.x2) &&
+          worldP.x <= Math.max(rf.x1, rf.x2) &&
+          worldP.y >= Math.min(rf.y1, rf.y2) &&
+          worldP.y <= Math.max(rf.y1, rf.y2)
+      );
+
+      if (hitRoofIdx !== -1) {
+        this.state.selectedRoofIndex = hitRoofIdx;
+        this.state.selectedFloorIndex = -1;
+        this.state.selectedItemIndex = -1;
+        this.state.selectedChainIndex = -1;
+        this.state.selectedTextIndex = -1;
+        this.state.selectedHostedIndex = -1;
+        this.isDraggingRoof = true;
+        const rf = this.roofs[hitRoofIdx];
+        this.dragOffset = {
+          x: worldP.x - (rf.x1 + rf.x2) / 2,
+          y: worldP.y - (rf.y1 + rf.y2) / 2
         };
         this.notifyStateChange();
         this.render();
@@ -837,6 +946,7 @@ export class CadCanvasEngine {
 
       if (hitChainIdx !== -1) {
         this.state.selectedChainIndex = hitChainIdx;
+        this.state.selectedRoofIndex = -1;
         this.state.selectedItemIndex = -1;
         this.state.selectedFloorIndex = -1;
         this.state.selectedTextIndex = -1;
@@ -853,6 +963,7 @@ export class CadCanvasEngine {
       this.state.selectedItemIndex = -1;
       this.state.selectedChainIndex = -1;
       this.state.selectedFloorIndex = -1;
+      this.state.selectedRoofIndex = -1;
       this.state.selectedTextIndex = -1;
       this.state.selectedHostedIndex = -1;
       this.notifyStateChange();
@@ -925,23 +1036,51 @@ export class CadCanvasEngine {
         }
       }
     }
-    // 6. ROOF TOOL
-    else if (this.state.currentTool === 'ROOF') {
+    // 6. ROOF DRAWING TOOLS (HIPPED, GABLE, SHED, CAIXOTE, MANSARD, GLASS)
+    else if (this.state.currentTool.startsWith('ROOF')) {
       if (this.currentDrawingPoints.length === 0) {
         this.currentDrawingPoints.push(worldP);
+        this.render();
       } else {
         const startP = this.currentDrawingPoints[0];
-        this.roofs.push({
+        let rType: RoofType = 'HIPPED';
+        let rLabel = 'Telhado 4 Águas (Colonial)';
+
+        if (this.state.currentTool === 'ROOF_CAIXOTE') {
+          rType = 'CAIXOTE';
+          rLabel = 'Telhado Caixote (Platibanda)';
+        } else if (this.state.currentTool === 'ROOF_GABLE') {
+          rType = 'GABLE';
+          rLabel = 'Telhado 2 Águas';
+        } else if (this.state.currentTool === 'ROOF_SHED') {
+          rType = 'SHED';
+          rLabel = 'Telhado 1 Água (Meia-Água)';
+        } else if (this.state.currentTool === 'ROOF_MANSARD') {
+          rType = 'MANSARD';
+          rLabel = 'Telhado Mansarda';
+        } else if (this.state.currentTool === 'ROOF_GLASS') {
+          rType = 'GLASS';
+          rLabel = 'Cobertura de Vidro / Pergolado';
+        }
+
+        const newRoof: RoofPolygon = {
           id: `roof-${Date.now()}`,
           x1: Math.min(startP.x, worldP.x),
           y1: Math.max(startP.y, worldP.y),
           x2: Math.max(startP.x, worldP.x),
           y2: Math.min(startP.y, worldP.y),
-          pitch: 30,
+          pitch: rType === 'CAIXOTE' ? 5 : 30,
+          roofType: rType,
+          label: rLabel,
           layerId: 'layer-alvenaria'
-        });
+        };
+
+        this.roofs.push(newRoof);
+        this.state.selectedRoofIndex = this.roofs.length - 1;
         this.currentDrawingPoints = [];
         this.saveStateToHistory();
+        this.notifyStateChange();
+        this.render();
       }
     }
     // 7. WALL EDIT TOOLS (EXTEND, SPLIT, TRIM, CURVE)
@@ -1136,7 +1275,12 @@ export class CadCanvasEngine {
         'CAR_SUV',
         'MOTORCYCLE',
         'PICKUP_TRUCK',
-        'BICYCLE'
+        'BICYCLE',
+        'POOL_INGROUND_TILE',
+        'POOL_RAISED_FIBER',
+        'POOL_ROUND_SPA',
+        'RIVER_STREAM',
+        'OCEAN_BEACH'
       ].includes(this.state.currentTool)
     ) {
       const itemType = (this.state.currentTool === 'SWITCH' || this.state.currentTool === 'SOCKET'
@@ -1148,6 +1292,44 @@ export class CadCanvasEngine {
           ? 'layer-vegetacao'
           : 'layer-mobiliario';
 
+      let defaultBimData: BimMetadata = {
+        bimType: itemType === 'TREE' || itemType === 'FLOWER' ? 'IfcGeographicElement' : 'IfcFurnishingElement',
+        itemType: this.state.currentTool,
+        cost: 250
+      };
+
+      if (itemType === 'POOL_INGROUND_TILE') {
+        defaultBimData = {
+          bimType: 'IfcWaterFeature',
+          itemType: 'POOL_INGROUND_TILE',
+          material: 'Cerâmica Azul Piscina',
+          width: 4.0,
+          depth: 8.0,
+          poolDepth: 1.5,
+          cost: 18500
+        };
+      } else if (itemType === 'POOL_RAISED_FIBER') {
+        defaultBimData = {
+          bimType: 'IfcWaterFeature',
+          itemType: 'POOL_RAISED_FIBER',
+          material: 'Fibra de Vidro Azul',
+          width: 2.6,
+          depth: 5.0,
+          poolDepth: 1.2,
+          cost: 12000
+        };
+      } else if (itemType === 'POOL_ROUND_SPA') {
+        defaultBimData = {
+          bimType: 'IfcWaterFeature',
+          itemType: 'POOL_ROUND_SPA',
+          material: 'Acrílico Branco Perolizado',
+          width: 2.3,
+          depth: 2.3,
+          poolDepth: 0.85,
+          cost: 9500
+        };
+      }
+
       const newItem: ItemObject = {
         id: `item-${Date.now()}`,
         type: itemType,
@@ -1155,11 +1337,7 @@ export class CadCanvasEngine {
         y: worldP.y,
         rotation: 0,
         layerId: layerId,
-        bimData: {
-          bimType: itemType === 'TREE' || itemType === 'FLOWER' ? 'IfcGeographicElement' : 'IfcFurnishingElement',
-          itemType: this.state.currentTool,
-          cost: 250
-        }
+        bimData: defaultBimData
       };
       this.items.push(newItem);
       this.state.selectedItemIndex = this.items.length - 1;
@@ -1415,6 +1593,16 @@ export class CadCanvasEngine {
       fl.x2 = newCX + w / 2;
       fl.y1 = newCY - h / 2;
       fl.y2 = newCY + h / 2;
+    } else if (this.isDraggingRoof && this.state.selectedRoofIndex !== -1 && this.roofs[this.state.selectedRoofIndex]) {
+      const rf = this.roofs[this.state.selectedRoofIndex];
+      const w = Math.abs(rf.x2 - rf.x1);
+      const h = Math.abs(rf.y2 - rf.y1);
+      const newCX = this.mouseWorldPos.x - this.dragOffset.x;
+      const newCY = this.mouseWorldPos.y - this.dragOffset.y;
+      rf.x1 = newCX - w / 2;
+      rf.x2 = newCX + w / 2;
+      rf.y1 = newCY - h / 2;
+      rf.y2 = newCY + h / 2;
     } else if (this.isDraggingHosted && this.state.selectedHostedIndex !== -1 && this.hostedObjs[this.state.selectedHostedIndex]) {
       const host = this.hostedObjs[this.state.selectedHostedIndex];
       let minDist = Infinity;
@@ -1448,9 +1636,10 @@ export class CadCanvasEngine {
   }
 
   public handleMouseUp() {
-    if (this.isDraggingFloor || this.isDraggingHosted || this.isDraggingItem || this.isDraggingText) {
+    if (this.isDraggingRoof || this.isDraggingFloor || this.isDraggingHosted || this.isDraggingItem || this.isDraggingText) {
       this.saveStateToHistory();
     }
+    this.isDraggingRoof = false;
     this.isDraggingFloor = false;
     this.isDraggingHosted = false;
     this.isDraggingItem = false;
@@ -1564,19 +1753,72 @@ export class CadCanvasEngine {
 
     // Render Roofs
     if (isLayerVisible('alvenaria')) {
-      this.roofs.forEach((rf) => {
+      this.roofs.forEach((rf, idx) => {
+        const isSelected = idx === this.state.selectedRoofIndex;
         const p1 = this.worldToScreen({ x: rf.x1, y: rf.y1 });
         const p2 = this.worldToScreen({ x: rf.x2, y: rf.y2 });
         const rw = Math.abs(p2.x - p1.x);
         const rh = Math.abs(p2.y - p1.y);
         const rx = Math.min(p1.x, p2.x);
         const ry = Math.min(p1.y, p2.y);
+        const rType = rf.roofType || 'HIPPED';
 
-        ctx.fillStyle = 'rgba(180, 83, 9, 0.25)';
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeStyle = '#b45309';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(rx, ry, rw, rh);
+        if (rType === 'CAIXOTE') {
+          ctx.fillStyle = 'rgba(244, 244, 245, 0.2)';
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#e4e4e7';
+          ctx.lineWidth = isSelected ? 3 : 2;
+          ctx.strokeRect(rx, ry, rw, rh);
+
+          // Inner dashed line for parapet (platibanda)
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#a1a1aa';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(rx + 6, ry + 6, Math.max(0, rw - 12), Math.max(0, rh - 12));
+          ctx.setLineDash([]);
+        } else if (rType === 'GLASS') {
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.25)';
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#22d3ee';
+          ctx.lineWidth = isSelected ? 3 : 2;
+          ctx.strokeRect(rx, ry, rw, rh);
+
+          // Glass grid pattern
+          ctx.strokeStyle = 'rgba(6, 182, 212, 0.4)';
+          ctx.lineWidth = 1;
+          for (let gx = rx + 20; gx < rx + rw; gx += 20) {
+            ctx.beginPath();
+            ctx.moveTo(gx, ry);
+            ctx.lineTo(gx, ry + rh);
+            ctx.stroke();
+          }
+        } else {
+          // Hipped / Gable / Shed / Mansard
+          ctx.fillStyle = 'rgba(180, 83, 9, 0.28)';
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeStyle = isSelected ? '#06b6d4' : '#d97706';
+          ctx.lineWidth = isSelected ? 3 : 2;
+          ctx.strokeRect(rx, ry, rw, rh);
+
+          // Diagonal Ridge Lines
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + rw, ry + rh);
+          ctx.moveTo(rx + rw, ry);
+          ctx.lineTo(rx, ry + rh);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Roof Tag Label
+        const areaM2 = Math.abs((rf.x2 - rf.x1) * (rf.y2 - rf.y1));
+        const labelText = `🏠 ${rf.label || 'Telhado'} (${areaM2.toFixed(1)}m²)`;
+        ctx.fillStyle = isSelected ? '#06b6d4' : '#fbbf24';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(labelText, rx + 6, ry + 16);
       });
     }
 
@@ -1834,6 +2076,32 @@ export class CadCanvasEngine {
       ctx.strokeRect(currP.x - 6, currP.y - 6, 12, 12);
     }
 
+    // Render Live Roof & Floor Drawing Rectangle Preview
+    if ((this.state.currentTool.startsWith('ROOF') || this.state.currentTool.startsWith('FLOOR_')) && this.currentDrawingPoints.length > 0) {
+      const startP = this.worldToScreen(this.currentDrawingPoints[0]);
+      const currP = this.worldToScreen(this.mouseWorldPos);
+      const rx = Math.min(startP.x, currP.x);
+      const ry = Math.min(startP.y, currP.y);
+      const rw = Math.abs(currP.x - startP.x);
+      const rh = Math.abs(currP.y - startP.y);
+
+      const isRoof = this.state.currentTool.startsWith('ROOF');
+      ctx.fillStyle = isRoof ? 'rgba(245, 158, 11, 0.2)' : 'rgba(6, 182, 212, 0.2)';
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = isRoof ? '#f59e0b' : '#06b6d4';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.setLineDash([]);
+
+      const distW = Math.abs(this.mouseWorldPos.x - this.currentDrawingPoints[0].x);
+      const distH = Math.abs(this.mouseWorldPos.y - this.currentDrawingPoints[0].y);
+      const area = distW * distH;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.fillText(`${distW.toFixed(2)}m x ${distH.toFixed(2)}m (${area.toFixed(1)}m²)`, rx + 8, ry + 18);
+    }
+
     // Render Ruler Tool Preview Line & Measurement
     if (this.state.currentTool === 'RULER' && this.rulerPoints.length > 0) {
       const p1 = this.worldToScreen(this.rulerPoints[0]);
@@ -2003,6 +2271,127 @@ export class CadCanvasEngine {
         ctx.arc(0, 0, 10, 0, Math.PI * 2);
         ctx.fillStyle = isSelected ? '#f472b6' : '#be185d';
         ctx.fill();
+      } else if (it.type === 'POOL_INGROUND_TILE') {
+        const poolW = it.bimData?.width || 4.0;
+        const poolD = it.bimData?.depth || 8.0;
+        const poolDepth = it.bimData?.poolDepth || 1.5;
+        const pw = poolW * this.state.zoom;
+        const ph = poolD * this.state.zoom;
+
+        // Thermal stone border
+        ctx.fillStyle = isSelected ? 'rgba(2, 132, 199, 0.75)' : 'rgba(56, 189, 248, 0.45)';
+        ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-pw / 2, -ph / 2, pw, ph);
+
+        // Water surface inner line
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-pw / 2 + 5, -ph / 2 + 5, pw - 10, ph - 10);
+
+        // Water waves ripple pattern
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.beginPath();
+        for (let wy = -ph / 2 + 15; wy < ph / 2 - 10; wy += 18) {
+          ctx.moveTo(-pw / 2 + 8, wy);
+          ctx.bezierCurveTo(-pw / 4, wy - 4, pw / 4, wy + 4, pw / 2 - 8, wy);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🏊 Piscina (${poolW.toFixed(1)}x${poolD.toFixed(1)}m - prof. ${poolDepth.toFixed(1)}m)`, 0, 3);
+      } else if (it.type === 'POOL_RAISED_FIBER') {
+        const pw = 5.0 * this.state.zoom;
+        const ph = 2.6 * this.state.zoom;
+        ctx.fillStyle = isSelected ? 'rgba(3, 105, 161, 0.7)' : 'rgba(2, 132, 199, 0.45)';
+        ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(-pw / 2, -ph / 2, pw, ph);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🏊 Piscina Fibra (Deck)', 0, 3);
+      } else if (it.type === 'POOL_ROUND_SPA') {
+        const spaSize = (it.bimData?.width || 2.4) * this.state.zoom;
+        const rad = (spaSize / 2) * 0.75;
+        // Square Wood Deck Perimeter
+        ctx.fillStyle = isSelected ? 'rgba(180, 83, 9, 0.7)' : 'rgba(146, 64, 14, 0.5)';
+        ctx.fillRect(-spaSize / 2, -spaSize / 2, spaSize, spaSize);
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-spaSize / 2, -spaSize / 2, spaSize, spaSize);
+
+        // Circular Inset Jacuzzi Tub
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.65)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 4 Corner Pillows
+        for (let p = 0; p < 4; p++) {
+          const angle = (p / 4) * Math.PI * 2 + Math.PI / 4;
+          const px = Math.cos(angle) * (rad * 0.85);
+          const py = Math.sin(angle) * (rad * 0.85);
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(px, py, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🫧 Spa Jacuzzi', 0, 3);
+      } else if (it.type === 'RIVER_STREAM') {
+        const rw = (it.bimData?.depth || 10.0) * this.state.zoom;
+        const rh = (it.bimData?.width || 3.5) * this.state.zoom;
+        ctx.fillStyle = isSelected ? 'rgba(14, 165, 233, 0.65)' : 'rgba(56, 189, 248, 0.45)';
+        ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+        ctx.strokeStyle = '#57534e';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+
+        // Center Wooden Footbridge
+        const bw = 1.3 * this.state.zoom;
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.85)';
+        ctx.fillRect(-bw / 2, -rh / 2 - 4, bw, rh + 8);
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-bw / 2, -rh / 2 - 4, bw, rh + 8);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🌊 Rio com Passarela', 0, 3);
+      } else if (it.type === 'OCEAN_BEACH') {
+        const ow = (it.bimData?.depth || 16.0) * this.state.zoom;
+        const oh = (it.bimData?.width || 10.0) * this.state.zoom;
+        // Ocean Water Half
+        ctx.fillStyle = isSelected ? 'rgba(2, 132, 199, 0.7)' : 'rgba(14, 165, 233, 0.55)';
+        ctx.fillRect(-ow / 2, -oh / 2, ow, oh);
+
+        // Golden Sand Shore Half
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.6)';
+        ctx.fillRect(-ow / 2, oh / 2 - 25, ow, 25);
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-ow / 2, -oh / 2, ow, oh);
+
+        // Wooden Pier Walkway
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.85)';
+        ctx.fillRect(-ow / 3 - 6, -oh / 2 + 10, 12, oh - 35);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🏖️ Mar, Praia & Píer', 0, 3);
       } else {
         ctx.fillStyle = isSelected ? '#06b6d4' : '#3f3f46';
         ctx.fillRect(-15, -15, 30, 30);
@@ -2027,6 +2416,67 @@ export class CadCanvasEngine {
       x: Math.round(p.x / step) * step,
       y: Math.round(p.y / step) * step
     };
+  }
+
+  /**
+   * Automatically adds a 3D/2D Roof Object over the entire building footprint in 1 click
+   */
+  public addRoofOverBuilding(roofType: RoofType = 'CAIXOTE'): boolean {
+    let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+
+    if (this.floors.length > 0) {
+      this.floors.forEach((f) => {
+        const fxMin = Math.min(f.x1, f.x2);
+        const fxMax = Math.max(f.x1, f.x2);
+        const fyMin = Math.min(f.y1, f.y2);
+        const fyMax = Math.max(f.y1, f.y2);
+        if (fxMin < bMinX) bMinX = fxMin;
+        if (fxMax > bMaxX) bMaxX = fxMax;
+        if (fyMin < bMinY) bMinY = fyMin;
+        if (fyMax > bMaxY) bMaxY = fyMax;
+      });
+    }
+
+    if (this.chains.length > 0) {
+      this.chains.forEach((ch) => {
+        ch.forEach((pt) => {
+          if (pt.x < bMinX) bMinX = pt.x;
+          if (pt.x > bMaxX) bMaxX = pt.x;
+          if (pt.y < bMinY) bMinY = pt.y;
+          if (pt.y > bMaxY) bMaxY = pt.y;
+        });
+      });
+    }
+
+    if (bMinX < bMaxX && bMinY < bMaxY) {
+      let rLabel = 'Telhado 4 Águas (Colonial)';
+      if (roofType === 'CAIXOTE') rLabel = 'Telhado Caixote (Platibanda)';
+      else if (roofType === 'GABLE') rLabel = 'Telhado 2 Águas';
+      else if (roofType === 'SHED') rLabel = 'Telhado 1 Água (Meia-Água)';
+      else if (roofType === 'MANSARD') rLabel = 'Telhado Mansarda';
+      else if (roofType === 'GLASS') rLabel = 'Cobertura de Vidro / Pergolado';
+
+      const overhang = roofType === 'CAIXOTE' ? 0.0 : 0.4;
+
+      this.roofs.push({
+        id: `roof-${Date.now()}`,
+        x1: bMinX - overhang,
+        y1: bMaxY + overhang,
+        x2: bMaxX + overhang,
+        y2: bMinY - overhang,
+        pitch: roofType === 'CAIXOTE' ? 5 : 30,
+        roofType: roofType,
+        label: rLabel,
+        layerId: 'layer-alvenaria'
+      });
+
+      this.state.selectedRoofIndex = this.roofs.length - 1;
+      this.saveStateToHistory();
+      this.notifyStateChange();
+      this.render();
+      return true;
+    }
+    return false;
   }
 
   private notifyStateChange() {

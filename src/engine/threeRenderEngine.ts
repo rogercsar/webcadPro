@@ -18,52 +18,177 @@ function getDracoLoader(): DRACOLoader {
 
 // Create material library
 export function createMaterialLibrary() {
-  return {
-    whiteWall: new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.8 }),
-    floorWood: new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.6 }),
-    floorTile: new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.3 }),
-    floorConcrete: new THREE.MeshStandardMaterial({ color: 0x7f8c8d, roughness: 0.9 }),
-    floorMarble: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.1, metalness: 0.1 }),
-    floorGrass: new THREE.MeshStandardMaterial({ color: 0x27ae60, roughness: 0.9 }),
+  const woodTextureCanvas = generateProceduralTexture('wood');
+  const woodTexture = new THREE.TextureLoader().load(woodTextureCanvas);
+  woodTexture.wrapS = THREE.RepeatWrapping;
+  woodTexture.wrapT = THREE.RepeatWrapping;
+  woodTexture.repeat.set(3, 3);
 
-    // Furniture materials
-    ceramic: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.1 }),
-    ceramicDark: new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.8 }),
-    woodDark: new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 }),
-    woodLight: new THREE.MeshStandardMaterial({ color: 0xdeb887, roughness: 0.7 }),
-    fabricGrey: new THREE.MeshStandardMaterial({ color: 0x708090, roughness: 1.0 }),
-    fabricDark: new THREE.MeshStandardMaterial({ color: 0x34495e, roughness: 1.0 }),
-    mattress: new THREE.MeshStandardMaterial({ color: 0xfffff0, roughness: 0.9 }),
-    chrome: new THREE.MeshStandardMaterial({ color: 0xbdc3c7, roughness: 0.1, metalness: 0.9 }),
-    water: new THREE.MeshPhysicalMaterial({
-      color: 0x3498db,
-      transmission: 0.9,
+  const tileTextureCanvas = generateProceduralTexture('tile');
+  const tileTexture = new THREE.TextureLoader().load(tileTextureCanvas);
+  tileTexture.wrapS = THREE.RepeatWrapping;
+  tileTexture.wrapT = THREE.RepeatWrapping;
+  tileTexture.repeat.set(4, 4);
+
+  const marbleTextureCanvas = generateProceduralTexture('marble');
+  const marbleTexture = new THREE.TextureLoader().load(marbleTextureCanvas);
+  marbleTexture.wrapS = THREE.RepeatWrapping;
+  marbleTexture.wrapT = THREE.RepeatWrapping;
+  marbleTexture.repeat.set(2, 2);
+
+  const wallTextureCanvas = generateProceduralTexture('wall' as any);
+  const wallTexture = new THREE.TextureLoader().load(wallTextureCanvas);
+  wallTexture.wrapS = THREE.RepeatWrapping;
+  wallTexture.wrapT = THREE.RepeatWrapping;
+  wallTexture.repeat.set(4, 4);
+
+  const poolTileCanvas = generateProceduralTexture('pool_tile' as any);
+  const poolTileTexture = new THREE.TextureLoader().load(poolTileCanvas);
+  poolTileTexture.wrapS = THREE.RepeatWrapping;
+  poolTileTexture.wrapT = THREE.RepeatWrapping;
+  poolTileTexture.repeat.set(4, 4);
+
+  const poolWaterCanvas = generateProceduralTexture('pool_water' as any);
+  const poolWaterTexture = new THREE.TextureLoader().load(poolWaterCanvas);
+  poolWaterTexture.wrapS = THREE.RepeatWrapping;
+  poolWaterTexture.wrapT = THREE.RepeatWrapping;
+  poolWaterTexture.repeat.set(2, 2);
+
+  return {
+    whiteWall: new THREE.MeshStandardMaterial({
+      color: 0xf8f9fa,
+      map: wallTexture,
+      roughness: 0.88,
+      metalness: 0.01,
+      bumpScale: 0.02
+    }),
+    baseboard: new THREE.MeshStandardMaterial({
+      color: 0xfafafa,
+      roughness: 0.45,
+      metalness: 0.02
+    }),
+    floorWood: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: woodTexture,
+      roughness: 0.28,
+      metalness: 0.02
+    }),
+    floorTile: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tileTexture,
+      roughness: 0.18,
+      metalness: 0.04
+    }),
+    floorConcrete: new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.75,
+      metalness: 0.02
+    }),
+    floorMarble: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: marbleTexture,
       roughness: 0.1,
+      metalness: 0.05
+    }),
+    floorGrass: new THREE.MeshStandardMaterial({
+      color: 0x2e7d32,
+      roughness: 0.95,
+      metalness: 0.0
+    }),
+
+    // High-End Furniture materials
+    ceramic: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0.05 }),
+    ceramicDark: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.15 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x3e2723, map: woodTexture, roughness: 0.45, metalness: 0.02 }),
+    woodLight: new THREE.MeshStandardMaterial({ color: 0xdfb88c, map: woodTexture, roughness: 0.4, metalness: 0.02 }),
+    fabricGrey: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.96, metalness: 0.0 }),
+    fabricLight: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95, metalness: 0.0 }),
+    fabricDark: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.98, metalness: 0.0 }),
+    fabricWarm: new THREE.MeshStandardMaterial({ color: 0xa87452, roughness: 0.95, metalness: 0.0 }),
+    mattress: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9, metalness: 0.0 }),
+    duvet: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92, metalness: 0.0 }),
+    chrome: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.05, metalness: 0.98 }),
+    blackMetal: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.25, metalness: 0.85 }),
+    goldMetal: new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.2, metalness: 0.9 }),
+    graniteBlack: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.1 }),
+    graniteWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, map: marbleTexture, roughness: 0.12, metalness: 0.05 }),
+    water: new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      transmission: 0.92,
+      roughness: 0.05,
+      ior: 1.333,
       transparent: true,
-      opacity: 0.8
+      opacity: 0.85
     }),
     glass: new THREE.MeshPhysicalMaterial({
-      color: 0xe0f7fa,
-      metalness: 0.1,
-      roughness: 0.05,
-      transmission: 0.96,
+      color: 0xf0fdfa,
+      metalness: 0.05,
+      roughness: 0.02,
+      transmission: 0.98,
       ior: 1.52,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.25,
       depthWrite: false
     }),
 
+    // Pool & Aquatic Materials
+    poolTile: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: poolTileTexture,
+      roughness: 0.12,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    }),
+    poolBorder: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.02 }),
+    poolFiberBlue: new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.22, metalness: 0.08 }),
+    poolDeckWood: new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.5, metalness: 0.02 }),
+    poolWater: new THREE.MeshStandardMaterial({
+      color: 0x00aaff,
+      map: poolWaterTexture,
+      bumpMap: poolWaterTexture,
+      bumpScale: 0.08,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.05,
+      metalness: 0.1,
+      side: THREE.DoubleSide
+    }),
+    riverBed: new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85, metalness: 0.05 }),
+    riverWater: new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      map: poolWaterTexture,
+      bumpMap: poolWaterTexture,
+      bumpScale: 0.08,
+      transparent: true,
+      opacity: 0.76,
+      roughness: 0.05,
+      metalness: 0.1,
+      side: THREE.DoubleSide
+    }),
+    oceanWater: new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      map: poolWaterTexture,
+      bumpMap: poolWaterTexture,
+      bumpScale: 0.1,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.05,
+      metalness: 0.1,
+      side: THREE.DoubleSide
+    }),
+    beachSand: new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.96, metalness: 0.0 }),
+
     // Vegetation Materials
     trunkWood: new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.9 }),
-    foliageGreen: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.7 }),
-    foliageLightGreen: new THREE.MeshStandardMaterial({ color: 0x66bb6a, roughness: 0.7 }),
-    flowerPetal: new THREE.MeshStandardMaterial({ color: 0xe91e63, roughness: 0.5 }),
-    flowerCenter: new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.5 }),
-    potTerracotta: new THREE.MeshStandardMaterial({ color: 0xd84315, roughness: 0.8 }),
+    foliageGreen: new THREE.MeshStandardMaterial({ color: 0x1e5e22, roughness: 0.65 }),
+    foliageLightGreen: new THREE.MeshStandardMaterial({ color: 0x4caf50, roughness: 0.65 }),
+    flowerPetal: new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.4 }),
+    flowerCenter: new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.4 }),
+    potTerracotta: new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.75 }),
 
     // MEP Materials
-    wire: new THREE.MeshStandardMaterial({ color: 0xf1c40f, roughness: 0.5 }),
-    pipe: new THREE.MeshStandardMaterial({ color: 0x3498db, roughness: 0.5 })
+    wire: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.2 }),
+    pipe: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.6 })
   };
 }
 
@@ -153,249 +278,418 @@ export function buildFurnitureMesh(
   group.name = `Furniture_${item.type}_${item.id}`;
 
   if (item.type === 'DOOR') {
-    // 3D Door Frame & Hinged Leaf
-    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 0.1), mats.woodDark);
-    frameL.position.set(-0.45, 1.05, 0);
+    // High-End 3D Door with Architrave (Alizar), Molded Inset Panels & Chrome Lever Handle
+    const casingThick = 0.08;
+    const casingDepth = 0.02;
+
+    // Outer Architrave Frame (Guarnição)
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 0.14), mats.woodDark);
+    frameL.position.set(-0.47, 1.075, 0);
+    frameL.castShadow = true;
     group.add(frameL);
 
-    const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 0.1), mats.woodDark);
-    frameR.position.set(0.45, 1.05, 0);
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 0.14), mats.woodDark);
+    frameR.position.set(0.47, 1.075, 0);
+    frameR.castShadow = true;
     group.add(frameR);
 
-    const frameT = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.06, 0.1), mats.woodDark);
-    frameT.position.set(0, 2.1, 0);
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.14), mats.woodDark);
+    frameT.position.set(0, 2.15, 0);
+    frameT.castShadow = true;
     group.add(frameT);
 
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.05, 0.04), mats.woodLight);
-    leaf.position.set(0.44, 1.025, 0.2);
-    leaf.rotation.y = 0.6; // Open angle
-    group.add(leaf);
+    // Door Leaf Pivot
+    const doorLeafPivot = new THREE.Group();
+    doorLeafPivot.position.set(-0.44, 0, 0);
+
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.1, 0.04), mats.woodLight);
+    leaf.position.set(0.44, 1.05, 0);
+    leaf.castShadow = true;
+    doorLeafPivot.add(leaf);
+
+    // Decorative Horizontal Grooves / Panels on Door Leaf
+    for (let k = 0; k < 3; k++) {
+      const groove = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.015, 0.045), mats.woodDark);
+      groove.position.set(0.44, 0.6 + k * 0.45, 0);
+      doorLeafPivot.add(groove);
+    }
+
+    // Chrome Lever Handle & Escutcheon Plate
+    const escutcheon = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.05), mats.chrome);
+    escutcheon.position.set(0.8, 1.0, 0);
+    doorLeafPivot.add(escutcheon);
+
+    const handleL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), mats.chrome);
+    handleL.position.set(0.76, 1.03, 0.04);
+    doorLeafPivot.add(handleL);
+
+    const handleR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), mats.chrome);
+    handleR.position.set(0.76, 1.03, -0.04);
+    doorLeafPivot.add(handleR);
+
+    doorLeafPivot.rotation.y = 0.7; // Realistic open angle
+    group.add(doorLeafPivot);
   } else if (item.type === 'WINDOW' || item.type === 'WINDOW_DOUBLE' || item.type === 'WINDOW_LARGE') {
     const wWidth = item.type === 'WINDOW_LARGE' ? 2.0 : item.type === 'WINDOW_DOUBLE' ? 1.5 : 1.2;
     const wHeight = item.type === 'WINDOW_LARGE' ? 1.8 : 1.2;
     const posY = item.type === 'WINDOW_LARGE' ? 1.1 : 1.45;
     const frameThick = 0.05;
-    const frameDepth = 0.12;
+    const frameDepth = 0.14;
 
-    // 1. Hollow Outer Frame (Left, Right, Top, Bottom)
-    const frameL = new THREE.Mesh(new THREE.BoxGeometry(frameThick, wHeight, frameDepth), mats.woodDark);
+    // 1. Granite Sill (Peitoril de Granito)
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(wWidth + 0.15, 0.04, frameDepth + 0.08), mats.graniteWhite);
+    sill.position.set(0, posY - wHeight / 2 - 0.02, 0);
+    sill.castShadow = true;
+    group.add(sill);
+
+    // 2. Anodized Black Aluminum Window Frame
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(frameThick, wHeight, frameDepth), mats.blackMetal);
     frameL.position.set(-wWidth / 2 + frameThick / 2, posY, 0);
     frameL.castShadow = true;
     group.add(frameL);
 
-    const frameR = new THREE.Mesh(new THREE.BoxGeometry(frameThick, wHeight, frameDepth), mats.woodDark);
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(frameThick, wHeight, frameDepth), mats.blackMetal);
     frameR.position.set(wWidth / 2 - frameThick / 2, posY, 0);
     frameR.castShadow = true;
     group.add(frameR);
 
-    const frameT = new THREE.Mesh(new THREE.BoxGeometry(wWidth, frameThick, frameDepth), mats.woodDark);
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(wWidth, frameThick, frameDepth), mats.blackMetal);
     frameT.position.set(0, posY + wHeight / 2 - frameThick / 2, 0);
     frameT.castShadow = true;
     group.add(frameT);
 
-    const frameB = new THREE.Mesh(new THREE.BoxGeometry(wWidth, frameThick, frameDepth), mats.woodDark);
+    const frameB = new THREE.Mesh(new THREE.BoxGeometry(wWidth, frameThick, frameDepth), mats.blackMetal);
     frameB.position.set(0, posY - wHeight / 2 + frameThick / 2, 0);
     frameB.castShadow = true;
     group.add(frameB);
 
-    // 2. Physical Glass Pane(s)
+    // 3. Physical Glass Panes with Chrome Latches
     const glassW = wWidth - frameThick * 2;
     const glassH = wHeight - frameThick * 2;
 
     if (item.type === 'WINDOW_DOUBLE') {
       const paneW = glassW / 2 - 0.01;
-      const glassMesh1 = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.015), mats.glass);
+      const glassMesh1 = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.018), mats.glass);
       glassMesh1.position.set(-paneW / 2 - 0.005, posY, 0);
       group.add(glassMesh1);
 
-      const glassMesh2 = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.015), mats.glass);
+      const glassMesh2 = new THREE.Mesh(new THREE.BoxGeometry(paneW, glassH, 0.018), mats.glass);
       glassMesh2.position.set(paneW / 2 + 0.005, posY, 0);
       group.add(glassMesh2);
 
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.03, glassH, frameDepth * 0.8), mats.chrome);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.04, glassH, frameDepth * 0.7), mats.blackMetal);
       mullion.position.set(0, posY, 0);
       group.add(mullion);
     } else {
-      const glassMesh = new THREE.Mesh(new THREE.BoxGeometry(glassW, glassH, 0.015), mats.glass);
+      const glassMesh = new THREE.Mesh(new THREE.BoxGeometry(glassW, glassH, 0.018), mats.glass);
       glassMesh.position.set(0, posY, 0);
       group.add(glassMesh);
     }
   } else if (item.type === 'BED') {
-    // Bed frame
-    const frameGeo = new THREE.BoxGeometry(1.6, 0.3, 2.0);
+    // Luxury Modern Queen Bed with Tufted Headboard, Duvet & 4 Pillows
+    // 1. Bed Base & Tapered Wooden Legs
+    const frameGeo = new THREE.BoxGeometry(1.65, 0.28, 2.05);
     const frameMesh = new THREE.Mesh(frameGeo, mats.woodDark);
-    frameMesh.position.set(0, 0.15, 0);
+    frameMesh.position.set(0, 0.14, 0);
+    frameMesh.castShadow = true;
     group.add(frameMesh);
 
-    // Mattress
-    const matGeo = new THREE.BoxGeometry(1.5, 0.25, 1.9);
+    // 2. Premium Mattress
+    const matGeo = new THREE.BoxGeometry(1.55, 0.26, 1.95);
     const matMesh = new THREE.Mesh(matGeo, mats.mattress);
-    matMesh.position.set(0, 0.4, 0);
+    matMesh.position.set(0, 0.41, 0);
+    matMesh.castShadow = true;
     group.add(matMesh);
 
-    // Headboard
-    const headGeo = new THREE.BoxGeometry(1.6, 0.9, 0.1);
-    const headMesh = new THREE.Mesh(headGeo, mats.woodDark);
-    headMesh.position.set(0, 0.45, -0.95);
+    // 3. Layered Folded Duvet / Quilt
+    const duvetGeo = new THREE.BoxGeometry(1.58, 0.12, 1.35);
+    const duvetMesh = new THREE.Mesh(duvetGeo, mats.duvet);
+    duvetMesh.position.set(0, 0.48, 0.32);
+    duvetMesh.castShadow = true;
+    group.add(duvetMesh);
+
+    // 4. Modern Upholstered Tall Headboard
+    const headGeo = new THREE.BoxGeometry(1.75, 1.1, 0.12);
+    const headMesh = new THREE.Mesh(headGeo, mats.fabricGrey);
+    headMesh.position.set(0, 0.55, -0.98);
+    headMesh.castShadow = true;
     group.add(headMesh);
 
-    // Pillows
-    const pillowGeo = new THREE.BoxGeometry(0.6, 0.12, 0.4);
-    const p1 = new THREE.Mesh(pillowGeo, mats.fabricGrey);
-    p1.position.set(-0.35, 0.55, -0.65);
-    group.add(p1);
-
-    const p2 = new THREE.Mesh(pillowGeo, mats.fabricGrey);
-    p2.position.set(0.35, 0.55, -0.65);
-    group.add(p2);
+    // 5. Plush Quad Pillows
+    const pillowGeo = new THREE.BoxGeometry(0.55, 0.14, 0.38);
+    [[-0.4, 0.58, -0.72], [0.4, 0.58, -0.72]].forEach(([px, py, pz]) => {
+      const p = new THREE.Mesh(pillowGeo, mats.fabricLight);
+      p.position.set(px, py, pz);
+      p.rotation.x = 0.25;
+      group.add(p);
+    });
+    [[-0.4, 0.58, -0.48], [0.4, 0.58, -0.48]].forEach(([px, py, pz]) => {
+      const p = new THREE.Mesh(pillowGeo, mats.fabricWarm);
+      p.position.set(px, py, pz);
+      p.rotation.x = 0.35;
+      group.add(p);
+    });
   } else if (item.type === 'SOFA') {
-    // Base seat
-    const baseGeo = new THREE.BoxGeometry(2.0, 0.3, 0.9);
+    // Luxury 3-Seater Upholstered Sofa with Piping & Lumbar Cushions
+    // Base Frame
+    const baseGeo = new THREE.BoxGeometry(2.1, 0.22, 0.92);
     const baseMesh = new THREE.Mesh(baseGeo, mats.fabricDark);
-    baseMesh.position.set(0, 0.15, 0);
+    baseMesh.position.set(0, 0.16, 0);
+    baseMesh.castShadow = true;
     group.add(baseMesh);
 
-    // Backrest
-    const backGeo = new THREE.BoxGeometry(2.0, 0.5, 0.25);
+    // 4 Modern Angled Wooden/Metal Feet
+    [[-0.95, 0.05, -0.38], [0.95, 0.05, -0.38], [-0.95, 0.05, 0.38], [0.95, 0.05, 0.38]].forEach(([fx, fy, fz]) => {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.015, 0.1, 16), mats.woodDark);
+      foot.position.set(fx, fy, fz);
+      group.add(foot);
+    });
+
+    // 3 Individual Plush Seat Cushions
+    const seatW = 0.64;
+    for (let s = -1; s <= 1; s++) {
+      const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(seatW - 0.02, 0.16, 0.65), mats.fabricGrey);
+      seatMesh.position.set(s * seatW, 0.34, 0.06);
+      seatMesh.castShadow = true;
+      group.add(seatMesh);
+    }
+
+    // Contoured Backrest with 3 Back Cushions
+    const backGeo = new THREE.BoxGeometry(2.1, 0.55, 0.22);
     const backMesh = new THREE.Mesh(backGeo, mats.fabricDark);
-    backMesh.position.set(0, 0.45, -0.325);
+    backMesh.position.set(0, 0.5, -0.35);
+    backMesh.castShadow = true;
     group.add(backMesh);
 
-    // Armrests
-    const armGeo = new THREE.BoxGeometry(0.25, 0.45, 0.9);
-    const armL = new THREE.Mesh(armGeo, mats.fabricDark);
-    armL.position.set(-0.875, 0.375, 0);
-    group.add(armL);
-    const armR = new THREE.Mesh(armGeo, mats.fabricDark);
-    armR.position.set(0.875, 0.375, 0);
-    group.add(armR);
-  } else if (item.type === 'TABLE') {
-    // Top
-    const topGeo = new THREE.CylinderGeometry(0.65, 0.65, 0.04, 32);
-    const topMesh = new THREE.Mesh(topGeo, mats.glass);
-    topMesh.position.set(0, 0.75, 0);
-    group.add(topMesh);
+    for (let s = -1; s <= 1; s++) {
+      const backCushion = new THREE.Mesh(new THREE.BoxGeometry(seatW - 0.04, 0.38, 0.12), mats.fabricGrey);
+      backCushion.position.set(s * seatW, 0.52, -0.26);
+      backCushion.rotation.x = 0.12;
+      group.add(backCushion);
+    }
 
-    // 4 Chrome Legs
-    const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.73, 16);
-    const pos = [
-      [-0.35, 0.365, -0.35],
-      [0.35, 0.365, -0.35],
-      [-0.35, 0.365, 0.35],
-      [0.35, 0.365, 0.35]
-    ];
-    pos.forEach(([lx, ly, lz]) => {
-      const leg = new THREE.Mesh(legGeo, mats.chrome);
+    // Curved Sculpted Armrests
+    const armGeo = new THREE.BoxGeometry(0.22, 0.46, 0.92);
+    const armL = new THREE.Mesh(armGeo, mats.fabricDark);
+    armL.position.set(-0.95, 0.42, 0);
+    armL.castShadow = true;
+    group.add(armL);
+
+    const armR = new THREE.Mesh(armGeo, mats.fabricDark);
+    armR.position.set(0.95, 0.42, 0);
+    armR.castShadow = true;
+    group.add(armR);
+
+    // Decorative Throw Pillows
+    const throwPillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.1), mats.fabricWarm);
+    throwPillow1.position.set(-0.76, 0.46, -0.15);
+    throwPillow1.rotation.y = 0.4;
+    group.add(throwPillow1);
+
+    const throwPillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.1), mats.fabricLight);
+    throwPillow2.position.set(0.76, 0.46, -0.15);
+    throwPillow2.rotation.y = -0.4;
+    group.add(throwPillow2);
+  } else if (item.type === 'TABLE') {
+    // Contemporary Dining Table with Chamfered Walnut Top + 4 Contoured Dining Chairs
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 0.9), mats.woodLight);
+    tableTop.position.set(0, 0.75, 0);
+    tableTop.castShadow = true;
+    group.add(tableTop);
+
+    // Angled Steel Legs
+    [[-0.68, 0.36, -0.36], [0.68, 0.36, -0.36], [-0.68, 0.36, 0.36], [0.68, 0.36, 0.36]].forEach(([lx, ly, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.015, 0.72, 16), mats.blackMetal);
       leg.position.set(lx, ly, lz);
+      leg.castShadow = true;
       group.add(leg);
     });
+
+    // 4 Dining Chairs
+    const chairPositions = [
+      { x: -0.4, z: 0.65, rot: 0 },
+      { x: 0.4, z: 0.65, rot: 0 },
+      { x: -0.4, z: -0.65, rot: Math.PI },
+      { x: 0.4, z: -0.65, rot: Math.PI }
+    ];
+    chairPositions.forEach((pos) => {
+      const chairGroup = new THREE.Group();
+      chairGroup.position.set(pos.x, 0, pos.z);
+      chairGroup.rotation.y = pos.rot;
+
+      // Seat
+      const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.42), mats.fabricGrey);
+      chairSeat.position.set(0, 0.45, 0);
+      chairGroup.add(chairSeat);
+
+      // Backrest
+      const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.04), mats.fabricGrey);
+      chairBack.position.set(0, 0.68, -0.19);
+      chairGroup.add(chairBack);
+
+      // 4 Legs
+      [[-0.18, 0.22, -0.18], [0.18, 0.22, -0.18], [-0.18, 0.22, 0.18], [0.18, 0.22, 0.18]].forEach(([cx, cy, cz]) => {
+        const cLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.01, 0.44, 12), mats.blackMetal);
+        cLeg.position.set(cx, cy, cz);
+        chairGroup.add(cLeg);
+      });
+
+      group.add(chairGroup);
+    });
   } else if (item.type === 'TOILET') {
-    // Ceramic Bowl
-    const bowlGeo = new THREE.CylinderGeometry(0.2, 0.16, 0.4, 24);
-    const bowlMesh = new THREE.Mesh(bowlGeo, mats.ceramic);
-    bowlMesh.position.set(0, 0.2, 0.1);
+    // Modern Dual-Flush Wall/Floor Mounted Ceramic Toilet
+    const bowlMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.42, 32), mats.ceramic);
+    bowlMesh.position.set(0, 0.21, 0.12);
+    bowlMesh.castShadow = true;
     group.add(bowlMesh);
 
+    // Soft-Close Seat Ring & Cover
+    const seatRing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.44), mats.ceramic);
+    seatRing.position.set(0, 0.43, 0.12);
+    group.add(seatRing);
+
     // Water
-    const waterGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.02, 16);
-    const waterMesh = new THREE.Mesh(waterGeo, mats.water);
-    waterMesh.position.set(0, 0.38, 0.1);
+    const waterMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 24), mats.water);
+    waterMesh.position.set(0, 0.35, 0.12);
     group.add(waterMesh);
 
-    // Tank
-    const tankGeo = new THREE.BoxGeometry(0.42, 0.48, 0.22);
-    const tankMesh = new THREE.Mesh(tankGeo, mats.ceramic);
-    tankMesh.position.set(0, 0.45, -0.2);
+    // Cistern Tank & Dual Chrome Buttons
+    const tankMesh = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.52, 0.2), mats.ceramic);
+    tankMesh.position.set(0, 0.52, -0.2);
+    tankMesh.castShadow = true;
     group.add(tankMesh);
+
+    const buttonMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.015, 24), mats.chrome);
+    buttonMesh.position.set(0, 0.78, -0.2);
+    group.add(buttonMesh);
   } else if (item.type === 'SHOWER') {
-    // Glass enclosure box
-    const glassGeoL = new THREE.BoxGeometry(0.02, 2.0, 0.9);
-    const glassL = new THREE.Mesh(glassGeoL, mats.glass);
-    glassL.position.set(-0.45, 1.0, 0);
+    // High-End Frameless Tempered Glass Shower Box with Ceiling Rain Shower Head
+    const glassL = new THREE.Mesh(new THREE.BoxGeometry(0.015, 2.1, 0.95), mats.glass);
+    glassL.position.set(-0.47, 1.05, 0);
     group.add(glassL);
 
-    const glassGeoF = new THREE.BoxGeometry(0.9, 2.0, 0.02);
-    const glassF = new THREE.Mesh(glassGeoF, mats.glass);
-    glassF.position.set(0, 1.0, -0.45);
-    group.add(glassF);
+    const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.1, 0.015), mats.glass);
+    glassDoor.position.set(0, 1.05, -0.47);
+    group.add(glassDoor);
 
-    // Chrome Shower Head
-    const headGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.02, 24);
-    const headMesh = new THREE.Mesh(headGeo, mats.chrome);
-    headMesh.position.set(0, 2.0, 0);
-    group.add(headMesh);
+    // Stainless Steel Hardware & Towel Bar
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.4, 16), mats.chrome);
+    handle.position.set(0.35, 1.0, -0.49);
+    group.add(handle);
+
+    // Overhead Large Rain Shower Head & Arm
+    const showerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 16), mats.chrome);
+    showerPipe.position.set(0, 2.2, 0);
+    group.add(showerPipe);
+
+    const showerHead = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 32), mats.chrome);
+    showerHead.position.set(0, 2.05, 0);
+    group.add(showerHead);
+
+    // Linear Floor Drain
+    const drain = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.005, 0.08), mats.chrome);
+    drain.position.set(0, 0.005, 0.35);
+    group.add(drain);
   } else if (item.type === 'STOVE') {
-    // Stove Body
-    const bodyGeo = new THREE.BoxGeometry(0.65, 0.85, 0.65);
-    const bodyMesh = new THREE.Mesh(bodyGeo, mats.ceramic);
-    bodyMesh.position.set(0, 0.425, 0);
+    // Modern Induction / Gas Cooktop Range with Oven
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.88, 0.65), mats.blackMetal);
+    bodyMesh.position.set(0, 0.44, 0);
+    bodyMesh.castShadow = true;
     group.add(bodyMesh);
 
-    // Oven Glass
-    const glassGeo = new THREE.BoxGeometry(0.5, 0.35, 0.02);
-    const glassMesh = new THREE.Mesh(glassGeo, mats.ceramicDark);
-    glassMesh.position.set(0, 0.4, 0.33);
-    group.add(glassMesh);
+    // Black Glass Cooktop Surface
+    const glassTop = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.65), mats.ceramicDark);
+    glassTop.position.set(0, 0.89, 0);
+    group.add(glassTop);
 
-    // 4 Burners
-    const burnerGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.02, 16);
-    const bPos = [
-      [-0.18, 0.86, -0.18],
-      [0.18, 0.86, -0.18],
-      [-0.18, 0.86, 0.18],
-      [0.18, 0.86, 0.18]
-    ];
-    bPos.forEach(([bx, by, bz]) => {
-      const burner = new THREE.Mesh(burnerGeo, mats.woodDark);
+    // 4 Burners with Trivets
+    [[-0.2, 0.905, -0.18], [0.2, 0.905, -0.18], [-0.2, 0.905, 0.18], [0.2, 0.905, 0.18]].forEach(([bx, by, bz]) => {
+      const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.015, 24), mats.chrome);
       burner.position.set(bx, by, bz);
       group.add(burner);
     });
+
+    // Oven Window & Chrome Handle
+    const ovenGlass = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.02), mats.ceramicDark);
+    ovenGlass.position.set(0, 0.42, 0.33);
+    group.add(ovenGlass);
+
+    const ovenHandle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.04), mats.chrome);
+    ovenHandle.position.set(0, 0.64, 0.36);
+    group.add(ovenHandle);
   } else if (item.type === 'FRIDGE') {
-    const fridgeGeo = new THREE.BoxGeometry(0.75, 1.85, 0.75);
-    const fridgeMesh = new THREE.Mesh(fridgeGeo, mats.chrome);
-    fridgeMesh.position.set(0, 0.925, 0);
+    // Stainless Steel French-Door Refrigerator
+    const fridgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.9, 0.8), mats.chrome);
+    fridgeMesh.position.set(0, 0.95, 0);
+    fridgeMesh.castShadow = true;
     group.add(fridgeMesh);
 
-    // Door handles
-    const handleGeo = new THREE.BoxGeometry(0.03, 0.4, 0.04);
-    const h1 = new THREE.Mesh(handleGeo, mats.ceramicDark);
-    h1.position.set(-0.25, 1.2, 0.39);
+    // Vertical Handles
+    const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 16), mats.blackMetal);
+    h1.position.set(-0.06, 1.35, 0.42);
     group.add(h1);
+
+    const h2 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 16), mats.blackMetal);
+    h2.position.set(0.06, 1.35, 0.42);
+    group.add(h2);
   } else if (item.type.includes('SINK')) {
-    // Cabinet
-    const cabGeo = new THREE.BoxGeometry(0.9, 0.85, 0.55);
-    const cabMesh = new THREE.Mesh(cabGeo, mats.woodDark);
-    cabMesh.position.set(0, 0.425, 0);
-    group.add(cabMesh);
+    // Granite Countertop Cabinet with Undermount Stainless Sink & Gooseneck Faucet
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.86, 0.6), mats.woodDark);
+    cabinet.position.set(0, 0.43, 0);
+    cabinet.castShadow = true;
+    group.add(cabinet);
 
-    // Ceramic Countertop & Basin
-    const topGeo = new THREE.BoxGeometry(0.95, 0.05, 0.6);
-    const topMesh = new THREE.Mesh(topGeo, mats.ceramic);
-    topMesh.position.set(0, 0.875, 0);
-    group.add(topMesh);
+    // Granite Stone Countertop
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.04, 0.65), mats.graniteBlack);
+    counter.position.set(0, 0.88, 0);
+    counter.castShadow = true;
+    group.add(counter);
 
-    // Faucet
-    const faucetGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.25, 16);
-    const faucetMesh = new THREE.Mesh(faucetGeo, mats.chrome);
-    faucetMesh.position.set(0, 1.0, -0.18);
-    group.add(faucetMesh);
+    // Undermount Stainless Steel Basin
+    const basin = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.18, 0.38), mats.chrome);
+    basin.position.set(0, 0.78, 0);
+    group.add(basin);
+
+    // Elegant Gooseneck Chrome Faucet
+    const faucetStem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 16), mats.chrome);
+    faucetStem.position.set(0, 1.04, -0.22);
+    group.add(faucetStem);
+
+    const faucetSpout = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.14), mats.chrome);
+    faucetSpout.position.set(0, 1.16, -0.15);
+    group.add(faucetSpout);
   } else if (item.type === 'WARDROBE') {
-    const wGeo = new THREE.BoxGeometry(1.8, 2.2, 0.6);
-    const wMesh = new THREE.Mesh(wGeo, mats.woodLight);
-    wMesh.position.set(0, 1.1, 0);
+    // Modern Sliding Wardrobe with Mirror Panel
+    const wMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.3, 0.62), mats.woodDark);
+    wMesh.position.set(0, 1.15, 0);
+    wMesh.castShadow = true;
     group.add(wMesh);
+
+    // Mirror Inset on Left Door
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.15, 0.01), mats.chrome);
+    mirror.position.set(-0.43, 1.15, 0.32);
+    group.add(mirror);
   } else if (item.type === 'TV') {
-    // Console table
-    const consoleGeo = new THREE.BoxGeometry(1.6, 0.45, 0.45);
-    const consoleMesh = new THREE.Mesh(consoleGeo, mats.woodDark);
-    consoleMesh.position.set(0, 0.225, 0);
+    // Floating Slatted Wood Media Console with Ultra-Slim OLED TV
+    const consoleMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.42, 0.45), mats.woodDark);
+    consoleMesh.position.set(0, 0.3, 0);
+    consoleMesh.castShadow = true;
     group.add(consoleMesh);
 
-    // TV Screen
-    const tvGeo = new THREE.BoxGeometry(1.4, 0.8, 0.05);
-    const tvMesh = new THREE.Mesh(tvGeo, mats.ceramicDark);
-    tvMesh.position.set(0, 0.9, 0);
-    group.add(tvMesh);
+    // Thin Soundbar
+    const soundbar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.08), mats.blackMetal);
+    soundbar.position.set(0, 0.54, 0.12);
+    group.add(soundbar);
+
+    // Ultra-Slim 65" OLED TV Screen
+    const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.88, 0.03), mats.blackMetal);
+    tvFrame.position.set(0, 1.1, 0);
+    tvFrame.castShadow = true;
+    group.add(tvFrame);
+
+    const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.84, 0.01), mats.ceramicDark);
+    tvScreen.position.set(0, 1.1, 0.02);
+    group.add(tvScreen);
   } else if (item.type === 'LAMP') {
     // Ceiling Lamp Base
     const lampGeo = new THREE.SphereGeometry(0.12, 16, 16);
@@ -566,12 +860,442 @@ export function buildFurnitureMesh(
     const triggerMesh = new THREE.Mesh(triggerGeo, triggerMat);
     triggerMesh.position.y = h / 2;
     group.add(triggerMesh);
+  } else if (item.type === 'POOL_INGROUND_TILE') {
+    // In-Ground Swimming Pool (Composite Structure: Sunken Ceramic Basin + Coping Border + Recessed Water Mesh)
+    const pW = item.bimData?.width || 4.0;
+    const pD = item.bimData?.depth || 8.0;
+    const pDepth = item.bimData?.poolDepth || 1.5;
+    const wallThick = 0.2;
+    const borderW = 0.4;
+    const borderH = 0.08;
 
-    const edges = new THREE.EdgesGeometry(triggerGeo);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0x06b6d4, linewidth: 2 });
-    const wireframe = new THREE.LineSegments(edges, lineMat);
-    wireframe.position.y = h / 2;
-    group.add(wireframe);
+    // 1. External Coping Border Frame around ground hole
+    const borderNSGeo = new THREE.BoxGeometry(pW + borderW * 2, borderH, borderW);
+    const borderNorth = new THREE.Mesh(borderNSGeo, mats.poolBorder);
+    borderNorth.position.set(0, borderH / 2, -pD / 2 - borderW / 2);
+    borderNorth.castShadow = true;
+    borderNorth.receiveShadow = true;
+    group.add(borderNorth);
+
+    const borderSouth = new THREE.Mesh(borderNSGeo, mats.poolBorder);
+    borderSouth.position.set(0, borderH / 2, pD / 2 + borderW / 2);
+    borderSouth.castShadow = true;
+    borderSouth.receiveShadow = true;
+    group.add(borderSouth);
+
+    const borderEWGeo = new THREE.BoxGeometry(borderW, borderH, pD);
+    const borderEast = new THREE.Mesh(borderEWGeo, mats.poolBorder);
+    borderEast.position.set(pW / 2 + borderW / 2, borderH / 2, 0);
+    borderEast.castShadow = true;
+    borderEast.receiveShadow = true;
+    group.add(borderEast);
+
+    const borderWest = new THREE.Mesh(borderEWGeo, mats.poolBorder);
+    borderWest.position.set(-pW / 2 - borderW / 2, borderH / 2, 0);
+    borderWest.castShadow = true;
+    borderWest.receiveShadow = true;
+    group.add(borderWest);
+
+    // 2. Sunken Blue Ceramic Mosaic Basin Structure (Fundo e 4 Paredes no Buraco)
+    const bottomGeo = new THREE.BoxGeometry(pW, wallThick, pD);
+    const bottomMesh = new THREE.Mesh(bottomGeo, mats.poolTile);
+    bottomMesh.position.set(0, -pDepth - wallThick / 2, 0);
+    bottomMesh.receiveShadow = true;
+    group.add(bottomMesh);
+
+    const wallLRGeo = new THREE.BoxGeometry(wallThick, pDepth + borderH, pD);
+    const wallLeft = new THREE.Mesh(wallLRGeo, mats.poolTile);
+    wallLeft.position.set(-pW / 2 - wallThick / 2, (-pDepth + borderH) / 2, 0);
+    wallLeft.receiveShadow = true;
+    group.add(wallLeft);
+
+    const wallRight = new THREE.Mesh(wallLRGeo, mats.poolTile);
+    wallRight.position.set(pW / 2 + wallThick / 2, (-pDepth + borderH) / 2, 0);
+    wallRight.receiveShadow = true;
+    group.add(wallRight);
+
+    const wallFBGeo = new THREE.BoxGeometry(pW + wallThick * 2, pDepth + borderH, wallThick);
+    const wallFront = new THREE.Mesh(wallFBGeo, mats.poolTile);
+    wallFront.position.set(0, (-pDepth + borderH) / 2, pD / 2 + wallThick / 2);
+    wallFront.receiveShadow = true;
+    group.add(wallFront);
+
+    const wallBack = new THREE.Mesh(wallFBGeo, mats.poolTile);
+    wallBack.position.set(0, (-pDepth + borderH) / 2, -pD / 2 - wallThick / 2);
+    wallBack.receiveShadow = true;
+    group.add(wallBack);
+
+    // 3. Submerged Steps (Prainha / Degraus de Entrada)
+    const stepW = pW - 0.2;
+    const stepDepth = 0.55;
+    for (let s = 0; s < 3; s++) {
+      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepW, 0.14, stepDepth), mats.poolTile);
+      stepMesh.position.set(0, -0.25 - s * 0.25, -pD / 2 + stepDepth / 2 + s * stepDepth);
+      stepMesh.receiveShadow = true;
+      group.add(stepMesh);
+    }
+
+    // 4. Photorealistic Semi-Transparent Water Plane
+    const waterGeo = new THREE.PlaneGeometry(pW, pD);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMesh = new THREE.Mesh(waterGeo, mats.poolWater);
+    waterMesh.position.set(0, -0.10, 0); // 10cm abaixo do solo, dentro do buraco
+    waterMesh.receiveShadow = true;
+    group.add(waterMesh);
+
+    // 5. Underwater LED Spotlights
+    [-pD / 4, pD / 4].forEach((zPos) => {
+      const ledGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16);
+      ledGeo.rotateZ(Math.PI / 2);
+      const ledMesh = new THREE.Mesh(ledGeo, mats.chrome);
+      ledMesh.position.set(-pW / 2 + 0.02, -pDepth * 0.45, zPos);
+      group.add(ledMesh);
+
+      const poolLight = new THREE.PointLight(0x38bdf8, 1.2, pW * 1.8);
+      poolLight.position.set(-pW / 2 + 0.2, -pDepth * 0.45, zPos);
+      group.add(poolLight);
+    });
+
+    // 6. Stainless Steel 3D Ladder
+    const ladderGroup = new THREE.Group();
+    ladderGroup.position.set(pW / 2 - 0.4, 0, pD / 2 - 0.5);
+    const railGeo = new THREE.CylinderGeometry(0.02, 0.02, pDepth + 0.35, 16);
+    const rail1 = new THREE.Mesh(railGeo, mats.chrome);
+    rail1.position.set(-0.2, -pDepth / 2 + 0.15, 0);
+    rail1.castShadow = true;
+    const rail2 = new THREE.Mesh(railGeo, mats.chrome);
+    rail2.position.set(0.2, -pDepth / 2 + 0.15, 0);
+    rail2.castShadow = true;
+    ladderGroup.add(rail1);
+    ladderGroup.add(rail2);
+
+    const numRungs = Math.max(2, Math.floor(pDepth / 0.35));
+    for (let r = 0; r < numRungs; r++) {
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.4, 12), mats.chrome);
+      rung.rotateZ(Math.PI / 2);
+      rung.position.set(0, -0.25 - r * 0.35, 0);
+      rung.castShadow = true;
+      ladderGroup.add(rung);
+    }
+    group.add(ladderGroup);
+  } else if (item.type === 'POOL_RAISED_FIBER') {
+    // In-Ground / Semi-Inground Fiberglass Pool (Casco de Fibra com Furo no Solo + Água)
+    const fW = item.bimData?.width || 2.6;
+    const fD = item.bimData?.depth || 5.0;
+    const fH = item.bimData?.poolDepth || 1.2;
+    const wallThick = 0.15;
+    const deckBorder = 0.35;
+    const deckH = 0.08;
+
+    // 1. Wood / Composite Deck Coping Rim around hole
+    const deckNSGeo = new THREE.BoxGeometry(fW + deckBorder * 2, deckH, deckBorder);
+    const deckNorth = new THREE.Mesh(deckNSGeo, mats.poolDeckWood);
+    deckNorth.position.set(0, deckH / 2, -fD / 2 - deckBorder / 2);
+    deckNorth.castShadow = true;
+    deckNorth.receiveShadow = true;
+    group.add(deckNorth);
+
+    const deckSouth = new THREE.Mesh(deckNSGeo, mats.poolDeckWood);
+    deckSouth.position.set(0, deckH / 2, fD / 2 + deckBorder / 2);
+    deckSouth.castShadow = true;
+    deckSouth.receiveShadow = true;
+    group.add(deckSouth);
+
+    const deckEWGeo = new THREE.BoxGeometry(deckBorder, deckH, fD);
+    const deckEast = new THREE.Mesh(deckEWGeo, mats.poolDeckWood);
+    deckEast.position.set(fW / 2 + deckBorder / 2, deckH / 2, 0);
+    deckEast.castShadow = true;
+    deckEast.receiveShadow = true;
+    group.add(deckEast);
+
+    const deckWest = new THREE.Mesh(deckEWGeo, mats.poolDeckWood);
+    deckWest.position.set(-fW / 2 - deckBorder / 2, deckH / 2, 0);
+    deckWest.castShadow = true;
+    deckWest.receiveShadow = true;
+    group.add(deckWest);
+
+    // 2. Cobalt Blue Fiberglass Basin going down into ground hole
+    const bottomGeo = new THREE.BoxGeometry(fW, wallThick, fD);
+    const bottomMesh = new THREE.Mesh(bottomGeo, mats.poolFiberBlue);
+    bottomMesh.position.set(0, -fH - wallThick / 2, 0);
+    bottomMesh.receiveShadow = true;
+    group.add(bottomMesh);
+
+    const wallLRGeo = new THREE.BoxGeometry(wallThick, fH + deckH, fD);
+    const wallLeft = new THREE.Mesh(wallLRGeo, mats.poolFiberBlue);
+    wallLeft.position.set(-fW / 2 - wallThick / 2, (-fH + deckH) / 2, 0);
+    wallLeft.receiveShadow = true;
+    group.add(wallLeft);
+
+    const wallRight = new THREE.Mesh(wallLRGeo, mats.poolFiberBlue);
+    wallRight.position.set(fW / 2 + wallThick / 2, (-fH + deckH) / 2, 0);
+    wallRight.receiveShadow = true;
+    group.add(wallRight);
+
+    const wallFBGeo = new THREE.BoxGeometry(fW + wallThick * 2, fH + deckH, wallThick);
+    const wallFront = new THREE.Mesh(wallFBGeo, mats.poolFiberBlue);
+    wallFront.position.set(0, (-fH + deckH) / 2, fD / 2 + wallThick / 2);
+    wallFront.receiveShadow = true;
+    group.add(wallFront);
+
+    const wallBack = new THREE.Mesh(wallFBGeo, mats.poolFiberBlue);
+    wallBack.position.set(0, (-fH + deckH) / 2, -fD / 2 - wallThick / 2);
+    wallBack.receiveShadow = true;
+    group.add(wallBack);
+
+    // 3. Molded Internal Bench & Steps inside the hole
+    for (let s = 0; s < 3; s++) {
+      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(fW - 0.15, 0.14, 0.45), mats.poolFiberBlue);
+      stepMesh.position.set(0, -0.25 - s * 0.22, -fD / 2 + 0.3 + s * 0.45);
+      stepMesh.receiveShadow = true;
+      group.add(stepMesh);
+    }
+
+    // 4. Semi-Transparent Physical Water Surface inside the hole
+    const waterGeo = new THREE.PlaneGeometry(fW, fD);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMesh = new THREE.Mesh(waterGeo, mats.poolWater);
+    waterMesh.position.set(0, -0.08, 0);
+    waterMesh.receiveShadow = true;
+    group.add(waterMesh);
+
+    // 5. Underwater LED Spotlight
+    const ledMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), mats.chrome);
+    ledMesh.rotateZ(Math.PI / 2);
+    ledMesh.position.set(-fW / 2 + 0.02, -fH * 0.45, 0);
+    group.add(ledMesh);
+
+    const poolLight = new THREE.PointLight(0x38bdf8, 1.2, fW * 1.8);
+    poolLight.position.set(-fW / 2 + 0.2, -fH * 0.45, 0);
+    group.add(poolLight);
+  } else if (item.type === 'POOL_ROUND_SPA') {
+    // Luxury Elevated Relevo Spa Jacuzzi with Hardwood Cabinet, Interior Bucket Seats, Headrests, Hydro Jets & Steps
+    const spaSize = item.bimData?.width || 2.4;
+    const spaH = item.bimData?.poolDepth || 0.88;
+    const innerRadius = (spaSize / 2) - 0.20;
+    const rimH = 0.08;
+
+    // 1. Elevated Cabinet Exterior Siding (Gabinete em Madeira Nobre Ripada em Relevo)
+    const cabinetGeo = new THREE.BoxGeometry(spaSize, spaH - rimH, spaSize);
+    const cabinetMesh = new THREE.Mesh(cabinetGeo, mats.poolDeckWood);
+    cabinetMesh.position.set(0, (spaH - rimH) / 2, 0);
+    cabinetMesh.castShadow = true;
+    cabinetMesh.receiveShadow = true;
+    group.add(cabinetMesh);
+
+    // 2. White Porcelain / Acrylic Top Deck Rim with Bevel (Borda Superior)
+    const rimGeo = new THREE.BoxGeometry(spaSize + 0.08, rimH, spaSize + 0.08);
+    const rimMesh = new THREE.Mesh(rimGeo, mats.ceramic);
+    rimMesh.position.set(0, spaH - rimH / 2, 0);
+    rimMesh.castShadow = true;
+    rimMesh.receiveShadow = true;
+    group.add(rimMesh);
+
+    // 3. Molded Acrylic Interior Basin (Cuba Anatômica Rebaixada)
+    const spaTub = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius, innerRadius * 0.92, spaH - 0.1, 32), mats.ceramic);
+    spaTub.position.set(0, spaH / 2, 0);
+    spaTub.receiveShadow = true;
+    group.add(spaTub);
+
+    // 4. Ergonomic Seating Bench inside tub
+    const bench = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius * 0.9, innerRadius * 0.85, 0.35, 32), mats.ceramic);
+    bench.position.set(0, 0.35 / 2 + 0.15, 0);
+    bench.receiveShadow = true;
+    group.add(bench);
+
+    // 5. 4 Silicone Headrest Pillows at the top rim corners
+    for (let p = 0; p < 4; p++) {
+      const angle = (p / 4) * Math.PI * 2 + Math.PI / 4;
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.16), mats.fabricDark);
+      pillow.rotateY(-angle);
+      pillow.position.set(Math.cos(angle) * (innerRadius + 0.04), spaH + 0.04, Math.sin(angle) * (innerRadius + 0.04));
+      pillow.castShadow = true;
+      group.add(pillow);
+    }
+
+    // 6. Chrome Hydrotherapy Jets with underwater glow
+    for (let j = 0; j < 8; j++) {
+      const angle = (j / 8) * Math.PI * 2;
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 16), mats.chrome);
+      jet.rotateX(Math.PI / 2);
+      jet.position.set(Math.cos(angle) * (innerRadius * 0.91), 0.52, Math.sin(angle) * (innerRadius * 0.91));
+      group.add(jet);
+    }
+
+    // 7. Bubbling Semi-Transparent Water Plane at Top
+    const waterMesh = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius, innerRadius, 0.02, 32), mats.poolWater);
+    waterMesh.position.set(0, spaH - 0.06, 0);
+    waterMesh.receiveShadow = true;
+    group.add(waterMesh);
+
+    // 8. Underwater LED Mood Light
+    const spaLight = new THREE.PointLight(0x00e5ff, 1.4, innerRadius * 4);
+    spaLight.position.set(0, 0.45, 0);
+    group.add(spaLight);
+
+    // 9. Exterior 2-Step Access Stairs (Escada de Madeira de Acesso ao Spa)
+    for (let s = 0; s < 2; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.35), mats.poolDeckWood);
+      step.position.set(0, (s + 1) * 0.22, spaSize / 2 + 0.22 + (1 - s) * 0.30);
+      step.castShadow = true;
+      step.receiveShadow = true;
+      group.add(step);
+    }
+  } else if (item.type === 'RIVER_STREAM') {
+    // Natural Meandering Stream with Pebble Riverbed, Rock Boulders & Wooden Garden Footbridge
+    const rL = item.bimData?.depth || 10.0;
+    const rW = item.bimData?.width || 3.5;
+    const riverHeight = 0.16;
+
+    // 1. Natural Pebble Riverbed Foundation
+    const bedGeo = new THREE.BoxGeometry(rL, riverHeight, rW);
+    const bedMesh = new THREE.Mesh(bedGeo, mats.riverBed);
+    bedMesh.position.set(0, riverHeight / 2, 0);
+    bedMesh.receiveShadow = true;
+    group.add(bedMesh);
+
+    // Sloping Earthen & Stone Margins along banks
+    const bankGeo = new THREE.BoxGeometry(rL, riverHeight + 0.06, 0.35);
+    const bank1 = new THREE.Mesh(bankGeo, mats.riverBed);
+    bank1.position.set(0, (riverHeight + 0.06) / 2, rW / 2 - 0.15);
+    group.add(bank1);
+
+    const bank2 = new THREE.Mesh(bankGeo, mats.riverBed);
+    bank2.position.set(0, (riverHeight + 0.06) / 2, -rW / 2 + 0.15);
+    group.add(bank2);
+
+    // 2. Translucent Flowing River Water Sheet (Visível acima do solo)
+    const waterGeo = new THREE.PlaneGeometry(rL, rW - 0.4);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMesh = new THREE.Mesh(waterGeo, mats.riverWater);
+    waterMesh.position.set(0, riverHeight + 0.02, 0);
+    waterMesh.receiveShadow = true;
+    group.add(waterMesh);
+
+    // 3. Clusters of Natural River Rocks along banks
+    for (let k = -rL / 2 + 1; k <= rL / 2 - 1; k += 1.2) {
+      if (Math.abs(k) < 1.2) continue; // Leave center open for bridge
+      const rock1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 + Math.sin(k * 3) * 0.1), mats.riverBed);
+      rock1.position.set(k, riverHeight + 0.08, rW / 2 - 0.15);
+      rock1.castShadow = true;
+      group.add(rock1);
+
+      const rock2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + Math.cos(k * 3) * 0.1), mats.riverBed);
+      rock2.position.set(k + 0.4, riverHeight + 0.08, -rW / 2 + 0.15);
+      rock2.castShadow = true;
+      group.add(rock2);
+    }
+
+    // 4. Arched Wooden Garden Footbridge (Passarela de Madeira / Ponte Japonesa)
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.position.set(0, riverHeight, 0);
+
+    const bridgeW = 1.3;
+    const bridgeL = rW + 0.8;
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(bridgeW, 0.08, bridgeL), mats.woodDark);
+    bridgeDeck.position.set(0, 0.14, 0);
+    bridgeDeck.castShadow = true;
+    bridgeDeck.receiveShadow = true;
+    bridgeGroup.add(bridgeDeck);
+
+    // 4 Wooden Posts & 2 Curved Handrails
+    [-bridgeW / 2 + 0.05, bridgeW / 2 - 0.05].forEach((px) => {
+      [-bridgeL / 2 + 0.1, bridgeL / 2 - 0.1].forEach((pz) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 8), mats.woodDark);
+        post.position.set(px, 0.45, pz);
+        post.castShadow = true;
+        bridgeGroup.add(post);
+      });
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, bridgeL), mats.woodDark);
+      rail.position.set(px, 0.76, 0);
+      rail.castShadow = true;
+      bridgeGroup.add(rail);
+    });
+
+    group.add(bridgeGroup);
+  } else if (item.type === 'OCEAN_BEACH') {
+    // Coastal Shore Scene: Sloping Sandy Beach, Turquoise Ocean, Nautical Wooden Pier & Sun Loungers
+    const oL = item.bimData?.depth || 16.0;
+    const oW = item.bimData?.width || 10.0;
+    const waterBaseH = 0.10;
+
+    // 1. Sloping Golden Beach Sand Shoreline (Faixa de Areia da Praia)
+    const sandGeo = new THREE.BoxGeometry(oL, waterBaseH + 0.06, 3.5);
+    const sandMesh = new THREE.Mesh(sandGeo, mats.beachSand);
+    sandMesh.position.set(0, (waterBaseH + 0.06) / 2, oW / 2 - 1.75);
+    sandMesh.receiveShadow = true;
+    group.add(sandMesh);
+
+    // 2. Ocean Bed Foundation
+    const bedGeo = new THREE.BoxGeometry(oL, waterBaseH, oW);
+    const bedMesh = new THREE.Mesh(bedGeo, mats.riverBed);
+    bedMesh.position.set(0, waterBaseH / 2, 0);
+    group.add(bedMesh);
+
+    // 3. Deep Turquoise Tropical Ocean Water Sheet (Visível acima do solo)
+    const oceanGeo = new THREE.PlaneGeometry(oL, oW - 2.8);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const oceanMesh = new THREE.Mesh(oceanGeo, mats.oceanWater);
+    oceanMesh.position.set(0, waterBaseH + 0.03, -1.4);
+    oceanMesh.receiveShadow = true;
+    group.add(oceanMesh);
+
+    // 4. White Sea Foam Shoreline Wave Crest
+    const foamGeo = new THREE.BoxGeometry(oL, 0.03, 0.45);
+    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, transparent: true, opacity: 0.92 });
+    const foamMesh = new THREE.Mesh(foamGeo, foamMat);
+    foamMesh.position.set(0, waterBaseH + 0.04, oW / 2 - 3.5);
+    group.add(foamMesh);
+
+    // 5. Nautical Wooden Pier / Boardwalk extending over the water
+    const pierGroup = new THREE.Group();
+    pierGroup.position.set(-oL / 3, 0, 0);
+
+    const pierW = 1.6;
+    const pierL = oW - 3.0;
+    const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(pierW, 0.08, pierL), mats.poolDeckWood);
+    pierDeck.position.set(0, waterBaseH + 0.18, -1.0);
+    pierDeck.castShadow = true;
+    pierDeck.receiveShadow = true;
+    pierGroup.add(pierDeck);
+
+    // Pier Pilings entering water
+    for (let pz = -pierL / 2; pz <= pierL / 2; pz += 2.0) {
+      [-pierW / 2 + 0.1, pierW / 2 - 0.1].forEach((px) => {
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, waterBaseH + 0.25, 12), mats.woodDark);
+        piling.position.set(px, (waterBaseH + 0.25) / 2, pz - 1.0);
+        piling.castShadow = true;
+        pierGroup.add(piling);
+      });
+    }
+
+    group.add(pierGroup);
+
+    // 6. Beach Sun Loungers & Parasol on Sand
+    const sunLoungeGroup = new THREE.Group();
+    sunLoungeGroup.position.set(oL / 4, waterBaseH + 0.06, oW / 2 - 1.8);
+
+    // 2 Wooden Sunbeds
+    [-0.6, 0.6].forEach((lx) => {
+      const lounger = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.15, 1.8), mats.fabricLight);
+      lounger.position.set(lx, 0.08, 0);
+      lounger.castShadow = true;
+      sunLoungeGroup.add(lounger);
+    });
+
+    // Parasol (Guarda-Sol de Praia)
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 8), mats.woodDark);
+    pole.position.set(0, 1.05, -0.4);
+    pole.castShadow = true;
+    sunLoungeGroup.add(pole);
+
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.2, 0.45, 16), mats.fabricWarm);
+    canopy.position.set(0, 2.0, -0.4);
+    canopy.castShadow = true;
+    sunLoungeGroup.add(canopy);
+
+    group.add(sunLoungeGroup);
   } else {
     // Generic fallback furniture box
     const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
@@ -632,6 +1356,42 @@ export function build3DSceneObjects(
 
   const mats = createMaterialLibrary();
 
+  // Helper function to calculate 1:1 real-world UV coordinates on 3D geometry faces
+  const computeWallUVs = (geometry: THREE.BufferGeometry) => {
+    geometry.computeBoundingBox();
+    const posAttr = geometry.attributes.position;
+    const normAttr = geometry.attributes.normal;
+    if (!posAttr) return;
+    const count = posAttr.count;
+    const uvs = new Float32Array(count * 2);
+
+    for (let i = 0; i < count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+
+      let nx = 0, ny = 0, nz = 0;
+      if (normAttr) {
+        nx = normAttr.getX(i);
+        ny = normAttr.getY(i);
+        nz = normAttr.getZ(i);
+      }
+
+      if (Math.abs(ny) > 0.5) {
+        uvs[i * 2] = x * 0.5;
+        uvs[i * 2 + 1] = z * 0.5;
+      } else if (Math.abs(nx) > Math.abs(nz)) {
+        uvs[i * 2] = z * 0.5;
+        uvs[i * 2 + 1] = y * 0.5;
+      } else {
+        uvs[i * 2] = x * 0.5;
+        uvs[i * 2 + 1] = y * 0.5;
+      }
+    }
+
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  };
+
   // 0. Build Base Ground Terrain Plane covering full grid
   let minX = -40, maxX = 40, minY = -40, maxY = 40;
   chains.forEach((chain) => {
@@ -647,7 +1407,55 @@ export function build3DSceneObjects(
   const centerX = (minX + maxX) / 2;
   const centerY = (minY + maxY) / 2;
 
-  const baseGroundGeo = new THREE.PlaneGeometry(groundWidth, groundHeight, 32, 32);
+  // 0. Build Base Ground Terrain Plane with Hole Cutouts for In-Ground Pools
+  const groundShape = new THREE.Shape();
+  const halfGW = groundWidth / 2;
+  const halfGH = groundHeight / 2;
+  groundShape.moveTo(-halfGW, -halfGH);
+  groundShape.lineTo(halfGW, -halfGH);
+  groundShape.lineTo(halfGW, halfGH);
+  groundShape.lineTo(-halfGW, halfGH);
+  groundShape.closePath();
+
+  // Only cut out holes for in-ground pools (POOL_INGROUND_TILE) so natural landscape (river/beach) and elevated spa do not create rectangular cuts
+  items.forEach((it) => {
+    if (it.type === 'POOL_INGROUND_TILE' || it.type === 'POOL_RAISED_FIBER') {
+      const pW = (it.bimData?.width || (it.type === 'POOL_INGROUND_TILE' ? 4.0 : 2.6));
+      const pD = (it.bimData?.depth || (it.type === 'POOL_INGROUND_TILE' ? 8.0 : 5.0));
+
+      const relX = it.x - centerX;
+      const relY = it.y - centerY;
+
+      const hole = new THREE.Path();
+      const rad = ((it.rotation || 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const hw = pW / 2;
+      const hd = pD / 2;
+
+      const corners = [
+        { x: -hw, y: -hd },
+        { x: hw, y: -hd },
+        { x: hw, y: hd },
+        { x: -hw, y: hd }
+      ].map((c) => ({
+        x: relX + (c.x * cos - c.y * sin),
+        y: relY + (c.x * sin + c.y * cos)
+      }));
+
+      hole.moveTo(corners[0].x, corners[0].y);
+      hole.lineTo(corners[1].x, corners[1].y);
+      hole.lineTo(corners[2].x, corners[2].y);
+      hole.lineTo(corners[3].x, corners[3].y);
+      hole.closePath();
+      groundShape.holes.push(hole);
+    }
+  });
+
+  const baseGroundGeo = new THREE.ShapeGeometry(groundShape);
+  baseGroundGeo.rotateX(-Math.PI / 2);
+  computeWallUVs(baseGroundGeo);
+
   const terrainConfig = GROUND_TERRAIN_CONFIGS[groundTerrain] || GROUND_TERRAIN_CONFIGS.earth;
 
   const baseGroundMat = new THREE.MeshStandardMaterial({
@@ -659,8 +1467,7 @@ export function build3DSceneObjects(
 
   const baseGroundMesh = new THREE.Mesh(baseGroundGeo, baseGroundMat);
   baseGroundMesh.name = 'WebCAD_Base_Ground_Terrain';
-  baseGroundMesh.rotation.x = -Math.PI / 2;
-  baseGroundMesh.position.set(centerX, -0.01, -centerY);
+  baseGroundMesh.position.set(centerX, -0.005, -centerY);
   baseGroundMesh.receiveShadow = true;
 
   if (terrainConfig.textureType) {
@@ -723,45 +1530,6 @@ export function build3DSceneObjects(
     floorMesh.userData = floorBim;
     rootGroup.add(floorMesh);
   });
-
-  // Helper function to calculate 1:1 real-world UV coordinates on 3D wall geometry faces
-  const computeWallUVs = (geometry: THREE.BufferGeometry) => {
-    geometry.computeBoundingBox();
-    const posAttr = geometry.attributes.position;
-    const normAttr = geometry.attributes.normal;
-    if (!posAttr) return;
-    const count = posAttr.count;
-    const uvs = new Float32Array(count * 2);
-
-    for (let i = 0; i < count; i++) {
-      const x = posAttr.getX(i);
-      const y = posAttr.getY(i);
-      const z = posAttr.getZ(i);
-
-      let nx = 0, ny = 0, nz = 0;
-      if (normAttr) {
-        nx = normAttr.getX(i);
-        ny = normAttr.getY(i);
-        nz = normAttr.getZ(i);
-      }
-
-      if (Math.abs(ny) > 0.5) {
-        // Top or bottom horizontal face
-        uvs[i * 2] = x * 0.5;
-        uvs[i * 2 + 1] = z * 0.5;
-      } else if (Math.abs(nx) > Math.abs(nz)) {
-        // Vertical face oriented along Z axis
-        uvs[i * 2] = z * 0.5;
-        uvs[i * 2 + 1] = y * 0.5;
-      } else {
-        // Vertical face oriented along X axis
-        uvs[i * 2] = x * 0.5;
-        uvs[i * 2 + 1] = y * 0.5;
-      }
-    }
-
-    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  };
 
   // Helper function to extrude smooth continuous 3D wall ribbons (curved or straight)
   const createWallRibbonMesh = (
@@ -902,6 +1670,10 @@ export function build3DSceneObjects(
         // Full wall segment with no openings
         const wallMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, segStartT, segEndT, 0, height, wallMat);
         if (wallMesh) rootGroup.add(wallMesh);
+
+        // Architectural Baseboard (Rodapé 10cm)
+        const baseboardMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick + 0.024, segStartT, segEndT, 0, 0.10, mats.baseboard);
+        if (baseboardMesh) rootGroup.add(baseboardMesh);
       } else {
         // Wall segment with hosted openings (doors, windows)
         let currT = segStartT;
@@ -915,6 +1687,9 @@ export function build3DSceneObjects(
           if (tStart > currT) {
             const solidMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, tStart, 0, height, wallMat);
             if (solidMesh) rootGroup.add(solidMesh);
+
+            const baseboardMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick + 0.024, currT, tStart, 0, 0.10, mats.baseboard);
+            if (baseboardMesh) rootGroup.add(baseboardMesh);
           }
 
           // Wall section at opening (header wall above, sill wall below for window)
@@ -926,6 +1701,9 @@ export function build3DSceneObjects(
           if (host.type === 'WINDOW') {
             const sillMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, 0, 1.0, wallMat);
             if (sillMesh) rootGroup.add(sillMesh);
+
+            const sillBaseboard = createWallRibbonMesh(p1, p2, arcCtrl, thick + 0.024, tStart, tEnd, 0, 0.10, mats.baseboard);
+            if (sillBaseboard) rootGroup.add(sillBaseboard);
           }
 
           currT = Math.max(currT, tEnd);
@@ -935,6 +1713,9 @@ export function build3DSceneObjects(
         if (currT < segEndT) {
           const endMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, currT, segEndT, 0, height, wallMat);
           if (endMesh) rootGroup.add(endMesh);
+
+          const endBaseboard = createWallRibbonMesh(p1, p2, arcCtrl, thick + 0.024, currT, segEndT, 0, 0.10, mats.baseboard);
+          if (endBaseboard) rootGroup.add(endBaseboard);
         }
       }
     }
@@ -997,7 +1778,14 @@ export function build3DSceneObjects(
       itemGroup = buildFurnitureMesh(it, mats);
     }
 
-    if (it.bimData?.texture && it.bimData.texture !== 'default' && !it.bimData?.glbModelUrl) {
+    if (
+      it.bimData?.texture &&
+      it.bimData.texture !== 'default' &&
+      !it.bimData?.glbModelUrl &&
+      !it.type.startsWith('POOL') &&
+      it.type !== 'RIVER_STREAM' &&
+      it.type !== 'OCEAN_BEACH'
+    ) {
       const texSrc = it.bimData.texture.startsWith('data:')
         ? it.bimData.texture
         : generateProceduralTexture(it.bimData.texture as any);
@@ -1056,11 +1844,39 @@ export function build3DSceneObjects(
     rootGroup.add(hostMesh);
   });
 
-  // 6. Build Roofs (Coberturas 3D de 4 Águas com Cumeeira e Beiral)
-  const roofMat = new THREE.MeshStandardMaterial({
+  // 6. Build Roofs (Multi-modelos 3D: Caixote/Platibanda, 4 Águas, 2 Águas, 1 Água, Mansarda, Vidro)
+  const roofCeramicMat = new THREE.MeshStandardMaterial({
     color: 0x9a3412,
     roughness: 0.65,
-    metalness: 0.1
+    metalness: 0.05
+  });
+
+  const platibandaMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f4f5,
+    roughness: 0.85,
+    metalness: 0.02
+  });
+
+  const flatRoofMat = new THREE.MeshStandardMaterial({
+    color: 0x52525b,
+    roughness: 0.9,
+    metalness: 0.05
+  });
+
+  const glassRoofMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transmission: 0.94,
+    opacity: 1,
+    transparent: true,
+    roughness: 0.05,
+    ior: 1.5,
+    reflectivity: 0.9
+  });
+
+  const metalFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x27272a,
+    roughness: 0.25,
+    metalness: 0.85
   });
 
   if (roofs && roofs.length > 0) {
@@ -1071,71 +1887,121 @@ export function build3DSceneObjects(
 
       const centerX = (rf.x1 + rf.x2) / 2;
       const centerY = (rf.y1 + rf.y2) / 2;
+      const rType = rf.roofType || 'HIPPED';
 
-      const roofHeight = Math.max(0.8, Math.min(width, depth) * 0.35);
-      const roofGeo = buildHippedRoofGeometry(width, depth, roofHeight);
+      const roofGroup = new THREE.Group();
+      roofGroup.name = 'WebCAD_Roof_Mesh';
+      roofGroup.position.set(centerX, 2.8, -centerY);
 
-      const roofMesh = new THREE.Mesh(roofGeo, roofMat);
-      roofMesh.position.set(centerX, 2.8, -centerY);
-      roofMesh.castShadow = true;
-      roofMesh.receiveShadow = true;
+      if (rType === 'CAIXOTE') {
+        // Modelo Caixote / Platibanda Moderna: 4 muretas verticais perimetrais com pingadeira e laje interna oculta
+        const parapetH = 0.65;
+        const wallThick = 0.18;
+        const totalW = width + wallThick * 2;
+        const totalD = depth + wallThick * 2;
 
-      rootGroup.add(roofMesh);
-    });
-  } else {
-    // Automatic Roof Fallback: Generate roof over full building footprint if floors or walls exist
-    let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+        // Parede Frontal da Platibanda
+        const frontWall = new THREE.Mesh(new THREE.BoxGeometry(totalW, parapetH, wallThick), platibandaMat);
+        frontWall.position.set(0, parapetH / 2, -depth / 2 - wallThick / 2);
+        frontWall.castShadow = true;
+        frontWall.receiveShadow = true;
+        roofGroup.add(frontWall);
 
-    if (floors.length > 0) {
-      floors.forEach((f) => {
-        const fxMin = Math.min(f.x1, f.x2);
-        const fxMax = Math.max(f.x1, f.x2);
-        const fyMin = Math.min(f.y1, f.y2);
-        const fyMax = Math.max(f.y1, f.y2);
-        if (fxMin < bMinX) bMinX = fxMin;
-        if (fxMax > bMaxX) bMaxX = fxMax;
-        if (fyMin < bMinY) bMinY = fyMin;
-        if (fyMax > bMaxY) bMaxY = fyMax;
-      });
-    } else if (chains.length > 0) {
-      chains.forEach((ch) => {
-        ch.forEach((pt) => {
-          if (pt.x < bMinX) bMinX = pt.x;
-          if (pt.x > bMaxX) bMaxX = pt.x;
-          if (pt.y < bMinY) bMinY = pt.y;
-          if (pt.y > bMaxY) bMaxY = pt.y;
-        });
-      });
-    }
+        // Parede Traseira da Platibanda
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(totalW, parapetH, wallThick), platibandaMat);
+        backWall.position.set(0, parapetH / 2, depth / 2 + wallThick / 2);
+        backWall.castShadow = true;
+        backWall.receiveShadow = true;
+        roofGroup.add(backWall);
 
-    if (bMinX < bMaxX && bMinY < bMaxY) {
-      const width = bMaxX - bMinX;
-      const depth = bMaxY - bMinY;
+        // Parede Esquerda da Platibanda
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, parapetH, depth), platibandaMat);
+        leftWall.position.set(-width / 2 - wallThick / 2, parapetH / 2, 0);
+        leftWall.castShadow = true;
+        leftWall.receiveShadow = true;
+        roofGroup.add(leftWall);
 
-      if (width >= 2 && depth >= 2) {
-        const centerX = (bMinX + bMaxX) / 2;
-        const centerY = (bMinY + bMaxY) / 2;
-        const roofHeight = Math.max(1.0, Math.min(width, depth) * 0.32);
+        // Parede Direita da Platibanda
+        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, parapetH, depth), platibandaMat);
+        rightWall.position.set(width / 2 + wallThick / 2, parapetH / 2, 0);
+        rightWall.castShadow = true;
+        rightWall.receiveShadow = true;
+        roofGroup.add(rightWall);
 
-        const roofGeo = buildHippedRoofGeometry(width, depth, roofHeight);
-        const roofMesh = new THREE.Mesh(roofGeo, roofMat);
-        roofMesh.position.set(centerX, 2.8, -centerY);
+        // Laje / Telha Interna Embutida Rebaixada com Caimento
+        const innerSlab = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, depth), flatRoofMat);
+        innerSlab.position.set(0, 0.1, 0);
+        innerSlab.rotation.x = 0.03; // Leve caimento de água pluvial oculta
+        innerSlab.receiveShadow = true;
+        roofGroup.add(innerSlab);
+
+        // Pingadeira / Capping Metálico Superior
+        const capMat = new THREE.MeshStandardMaterial({ color: 0x71717a, roughness: 0.3, metalness: 0.8 });
+        const capTop = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.05, 0.03, wallThick + 0.04), capMat);
+        capTop.position.set(0, parapetH + 0.015, -depth / 2 - wallThick / 2);
+        roofGroup.add(capTop);
+      } else if (rType === 'GABLE') {
+        // Telhado 2 Águas
+        const roofHeight = Math.max(0.9, Math.min(width, depth) * 0.38);
+        const roofGeo = buildGableRoofGeometry(width, depth, roofHeight);
+        const roofMesh = new THREE.Mesh(roofGeo, roofCeramicMat);
         roofMesh.castShadow = true;
         roofMesh.receiveShadow = true;
+        roofGroup.add(roofMesh);
+      } else if (rType === 'SHED') {
+        // Telhado 1 Água (Meia-Água)
+        const roofHeight = Math.max(0.7, Math.min(width, depth) * 0.28);
+        const roofGeo = buildShedRoofGeometry(width, depth, roofHeight);
+        const roofMesh = new THREE.Mesh(roofGeo, roofCeramicMat);
+        roofMesh.castShadow = true;
+        roofMesh.receiveShadow = true;
+        roofGroup.add(roofMesh);
+      } else if (rType === 'GLASS') {
+        // Cobertura de Vidro & Pergolado
+        const glassGeo = new THREE.BoxGeometry(width + 0.2, 0.04, depth + 0.2);
+        const glassMesh = new THREE.Mesh(glassGeo, glassRoofMat);
+        glassMesh.position.set(0, 0.2, 0);
+        roofGroup.add(glassMesh);
 
-        rootGroup.add(roofMesh);
+        // Perfis metálicos estruturais (vigas longitudinais e transversais)
+        const numBeams = Math.max(3, Math.round(width / 1.0));
+        for (let b = 0; b <= numBeams; b++) {
+          const bx = -width / 2 + (width / numBeams) * b;
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.15, depth + 0.2), metalFrameMat);
+          beam.position.set(bx, 0.1, 0);
+          beam.castShadow = true;
+          roofGroup.add(beam);
+        }
+      } else if (rType === 'MANSARD') {
+        // Telhado Mansarda Clássico
+        const roofHeight = Math.max(1.1, Math.min(width, depth) * 0.45);
+        const roofGeo = buildMansardRoofGeometry(width, depth, roofHeight);
+        const roofMesh = new THREE.Mesh(roofGeo, roofCeramicMat);
+        roofMesh.castShadow = true;
+        roofMesh.receiveShadow = true;
+        roofGroup.add(roofMesh);
+      } else {
+        // Default: HIPPED (Telhado 4 Águas Colonial)
+        const roofHeight = Math.max(0.8, Math.min(width, depth) * 0.35);
+        const roofGeo = buildHippedRoofGeometry(width, depth, roofHeight);
+        const roofMesh = new THREE.Mesh(roofGeo, roofCeramicMat);
+        roofMesh.castShadow = true;
+        roofMesh.receiveShadow = true;
+        roofGroup.add(roofMesh);
       }
-    }
+
+      rootGroup.add(roofGroup);
+    });
   }
 
   return rootGroup;
 }
 
 /**
- * Helper to build 3D Hipped Roof Geometry (Telhado 4 Águas com Cumeeira e Beiral de 50cm)
+ * Helper to build 3D Hipped Roof Geometry (Telhado 4 Águas com Cumeeira e Beiral de 40cm)
  */
 function buildHippedRoofGeometry(width: number, depth: number, height: number): THREE.BufferGeometry {
-  const overhang = 0.5; // 50cm eave overhang
+  const overhang = 0.4;
   const w = width + overhang * 2;
   const d = depth + overhang * 2;
   const halfW = w / 2;
@@ -1171,31 +2037,21 @@ function buildHippedRoofGeometry(width: number, depth: number, height: number): 
   const triangles: number[] = [];
 
   if (isXLonger) {
-    // Face 1 (Front - z negative)
     triangles.push(...v0, ...r1, ...v1);
     triangles.push(...v1, ...r1, ...r2);
-    // Face 2 (Right - x positive)
     triangles.push(...v1, ...r2, ...v2);
-    // Face 3 (Back - z positive)
     triangles.push(...v2, ...r2, ...v3);
     triangles.push(...v3, ...r2, ...r1);
-    // Face 4 (Left - x negative)
     triangles.push(...v3, ...r1, ...v0);
-    // Bottom eave cap (y = 0)
     triangles.push(...v0, ...v1, ...v2);
     triangles.push(...v0, ...v2, ...v3);
   } else {
-    // Face 1 (Front - z negative)
     triangles.push(...v0, ...r1, ...v1);
-    // Face 2 (Right - x positive)
     triangles.push(...v1, ...r1, ...r2);
     triangles.push(...v1, ...r2, ...v2);
-    // Face 3 (Back - z positive)
     triangles.push(...v2, ...r2, ...v3);
-    // Face 4 (Left - x negative)
     triangles.push(...v3, ...r2, ...r1);
     triangles.push(...v3, ...r1, ...v0);
-    // Bottom eave cap
     triangles.push(...v0, ...v1, ...v2);
     triangles.push(...v0, ...v2, ...v3);
   }
@@ -1203,7 +2059,135 @@ function buildHippedRoofGeometry(width: number, depth: number, height: number): 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(triangles, 3));
   geometry.computeVertexNormals();
+  return geometry;
+}
 
+/**
+ * Helper to build 3D Gable Roof Geometry (Telhado 2 Águas com Oitões)
+ */
+function buildGableRoofGeometry(width: number, depth: number, height: number): THREE.BufferGeometry {
+  const overhang = 0.4;
+  const w = width + overhang * 2;
+  const d = depth + overhang * 2;
+  const halfW = w / 2;
+  const halfD = d / 2;
+
+  const r1: [number, number, number] = [-halfW, height, 0];
+  const r2: [number, number, number] = [halfW, height, 0];
+
+  const v0 = [-halfW, 0, -halfD];
+  const v1 = [halfW, 0, -halfD];
+  const v2 = [halfW, 0, halfD];
+  const v3 = [-halfW, 0, halfD];
+
+  const triangles: number[] = [
+    // Front Slope
+    ...v0, ...r1, ...v1,
+    ...v1, ...r1, ...r2,
+    // Back Slope
+    ...v2, ...r2, ...v3,
+    ...v3, ...r2, ...r1,
+    // Left Gable Triangle
+    ...v3, ...r1, ...v0,
+    // Right Gable Triangle
+    ...v1, ...r2, ...v2,
+    // Base
+    ...v0, ...v1, ...v2,
+    ...v0, ...v2, ...v3
+  ];
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(triangles, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Helper to build 3D Shed Roof Geometry (Telhado 1 Água / Meia-Água)
+ */
+function buildShedRoofGeometry(width: number, depth: number, height: number): THREE.BufferGeometry {
+  const overhang = 0.4;
+  const w = width + overhang * 2;
+  const d = depth + overhang * 2;
+  const halfW = w / 2;
+  const halfD = d / 2;
+
+  const r0: [number, number, number] = [-halfW, height, -halfD];
+  const r1: [number, number, number] = [halfW, height, -halfD];
+
+  const v0 = [-halfW, 0, halfD];
+  const v1 = [halfW, 0, halfD];
+
+  const triangles: number[] = [
+    // Main Slope
+    ...v0, ...r0, ...v1,
+    ...v1, ...r0, ...r1,
+    // Back Wall
+    ...r0, ...[-halfW, 0, -halfD], ...r1,
+    ...r1, ...[-halfW, 0, -halfD], ...[halfW, 0, -halfD],
+    // Left Wedge
+    ...[-halfW, 0, -halfD], ...r0, ...v0,
+    // Right Wedge
+    ...v1, ...r1, ...[halfW, 0, -halfD],
+    // Base
+    ...[-halfW, 0, -halfD], ...[halfW, 0, -halfD], ...v1,
+    ...[-halfW, 0, -halfD], ...v1, ...v0
+  ];
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(triangles, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Helper to build 3D Mansard Roof Geometry (Telhado Mansarda)
+ */
+function buildMansardRoofGeometry(width: number, depth: number, height: number): THREE.BufferGeometry {
+  const overhang = 0.3;
+  const w = width + overhang * 2;
+  const d = depth + overhang * 2;
+  const halfW = w / 2;
+  const halfD = d / 2;
+  const curbH = height * 0.75;
+  const curbW = halfW * 0.65;
+  const curbD = halfD * 0.65;
+
+  const v0 = [-halfW, 0, -halfD];
+  const v1 = [halfW, 0, -halfD];
+  const v2 = [halfW, 0, halfD];
+  const v3 = [-halfW, 0, halfD];
+
+  const c0: [number, number, number] = [-curbW, curbH, -curbD];
+  const c1: [number, number, number] = [curbW, curbH, -curbD];
+  const c2: [number, number, number] = [curbW, curbH, curbD];
+  const c3: [number, number, number] = [-curbW, curbH, curbD];
+
+  const t0: [number, number, number] = [0, height, 0];
+
+  const triangles: number[] = [
+    // Lower Curb Slopes
+    ...v0, ...c0, ...v1,
+    ...v1, ...c0, ...c1,
+    ...v1, ...c1, ...v2,
+    ...v2, ...c1, ...c2,
+    ...v2, ...c2, ...v3,
+    ...v3, ...c2, ...c3,
+    ...v3, ...c3, ...v0,
+    ...v0, ...c3, ...c0,
+    // Upper Peak Slopes
+    ...c0, ...t0, ...c1,
+    ...c1, ...t0, ...c2,
+    ...c2, ...t0, ...c3,
+    ...c3, ...t0, ...c0,
+    // Base
+    ...v0, ...v1, ...v2,
+    ...v0, ...v2, ...v3
+  ];
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(triangles, 3));
+  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -1532,7 +2516,7 @@ export async function applyDynamicTexture(
  * Generates seamless procedural canvas texture data URLs for quick testing (Wood, Tile, Brick, Marble, Grass).
  */
 export function generateProceduralTexture(
-  type: 'wood' | 'tile' | 'brick' | 'marble' | 'grass' | 'greybox'
+  type: 'wood' | 'tile' | 'brick' | 'marble' | 'grass' | 'greybox' | 'wall' | 'fabric' | 'concrete'
 ): string {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1541,40 +2525,131 @@ export function generateProceduralTexture(
   if (!ctx) return '';
 
   if (type === 'wood') {
-    ctx.fillStyle = '#8d6e63';
+    // Photorealistic European Hardwood Planks with Woodgrain & Bevels
+    ctx.fillStyle = '#9c704c';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#5d4037';
-    ctx.lineWidth = 4;
-    for (let y = 0; y <= 512; y += 64) {
+
+    const plankH = 64;
+    const numRows = 512 / plankH;
+    for (let r = 0; r < numRows; r++) {
+      const y = r * plankH;
+      // Slight tone shift per plank
+      const shade = (Math.sin(r * 2.3) * 12);
+      ctx.fillStyle = `rgba(${Math.round(150 + shade)}, ${Math.round(105 + shade)}, ${Math.round(70 + shade)}, 0.35)`;
+      ctx.fillRect(0, y, 512, plankH);
+
+      // Fine organic grain lines
+      for (let g = 0; g < 16; g++) {
+        const gy = y + (g / 16) * plankH;
+        ctx.strokeStyle = 'rgba(65, 42, 25, 0.18)';
+        ctx.lineWidth = 1 + (g % 2);
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.bezierCurveTo(128, gy + (Math.sin(g + r) * 6), 384, gy - (Math.cos(g + r) * 5), 512, gy);
+        ctx.stroke();
+      }
+
+      // Horizontal Bevel V-Groove
+      ctx.strokeStyle = '#3e2723';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(512, y);
       ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(60,40,30,0.15)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 30; i++) {
+
+      // Vertical plank seam
+      const seamOffset = (r % 2 === 0 ? 180 : 360);
       ctx.beginPath();
-      ctx.moveTo(0, Math.random() * 512);
-      ctx.quadraticCurveTo(256, Math.random() * 512, 512, Math.random() * 512);
+      ctx.moveTo(seamOffset, y);
+      ctx.lineTo(seamOffset, y + plankH);
       ctx.stroke();
     }
   } else if (type === 'tile') {
-    ctx.fillStyle = '#f5f5f5';
+    // 80x80 Polished Porcelain Tiles with Subtle Veining & 2mm Grout
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#b0bec5';
-    ctx.lineWidth = 6;
-    for (let x = 0; x <= 512; x += 128) {
+
+    // Subtle stone clouds
+    for (let i = 0; i < 8; i++) {
+      const radGrad = ctx.createRadialGradient(Math.random() * 512, Math.random() * 512, 10, 256, 256, 200);
+      radGrad.addColorStop(0, 'rgba(226, 232, 240, 0.4)');
+      radGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = radGrad;
+      ctx.fillRect(0, 0, 512, 512);
+    }
+
+    // Tile Grout Grid
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(256, 0); ctx.lineTo(256, 512);
+    ctx.moveTo(0, 256); ctx.lineTo(512, 256);
+    ctx.stroke();
+
+    // Tile Border Specular Highlight (Bevel simulation)
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(2, 2, 252, 252);
+    ctx.strokeRect(258, 2, 252, 252);
+    ctx.strokeRect(2, 258, 252, 252);
+    ctx.strokeRect(258, 258, 252, 252);
+  } else if (type === 'marble') {
+    // Carrara White Marble with Organic Flowing Veins
+    ctx.fillStyle = '#fafafa';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const drawVein = (color: string, width: number, startX: number, startY: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(startX + 140, startY + 120, startX - 80, startY + 280, startX + 220, 512);
+      ctx.stroke();
+    };
+
+    drawVein('rgba(148, 163, 184, 0.35)', 4, 80, 0);
+    drawVein('rgba(100, 116, 139, 0.4)', 2, 85, 0);
+    drawVein('rgba(217, 119, 6, 0.15)', 2, 280, 0); // Gold accent vein
+    drawVein('rgba(148, 163, 184, 0.25)', 3, 360, 0);
+  } else if (type === 'wall') {
+    // Fine Satin Plaster Paint Texture (Micro-grain)
+    ctx.fillStyle = '#f8f9fa';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const imgData = ctx.getImageData(0, 0, 512, 512);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const noise = (Math.random() - 0.5) * 8;
+      data[i] = Math.min(255, Math.max(0, data[i] + noise));
+      data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
+      data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } else if (type === 'fabric') {
+    // Woven Linen / Cotton Texture
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < 512; x += 4) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
     }
-    for (let y = 0; y <= 512; y += 128) {
+    for (let y = 0; y < 512; y += 4) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
     }
-  } else if (type === 'brick') {
-    ctx.fillStyle = '#b71c1c';
+  } else if (type === 'concrete') {
+    ctx.fillStyle = '#94a3b8';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#d7ccc8';
-    ctx.lineWidth = 4;
+    for (let i = 0; i < 4000; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(51, 65, 85, 0.15)' : 'rgba(241, 245, 249, 0.15)';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+  } else if (type === 'brick') {
+    ctx.fillStyle = '#9a3412';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 3.5;
     const rowH = 32;
     for (let y = 0; y <= 512; y += rowH) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
@@ -1583,40 +2658,92 @@ export function generateProceduralTexture(
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rowH); ctx.stroke();
       }
     }
-  } else if (type === 'marble') {
-    ctx.fillStyle = '#fafafa';
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(120, 144, 156, 0.4)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 15; i++) {
-      ctx.beginPath();
-      ctx.moveTo(Math.random() * 512, 0);
-      ctx.bezierCurveTo(Math.random() * 512, 170, Math.random() * 512, 340, Math.random() * 512, 512);
-      ctx.stroke();
-    }
   } else if (type === 'grass') {
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = '#1e5e22';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.fillStyle = '#43a047';
-    for (let i = 0; i < 2000; i++) {
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    ctx.fillStyle = '#2e7d32';
+    for (let i = 0; i < 3000; i++) {
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 3);
     }
   } else if (type === 'greybox') {
     ctx.fillStyle = '#71717a';
     ctx.fillRect(0, 0, 512, 512);
-
     ctx.fillStyle = '#52525b';
     ctx.fillRect(0, 0, 256, 256);
     ctx.fillRect(256, 256, 256, 256);
-
     ctx.strokeStyle = '#a1a1aa';
     ctx.lineWidth = 6;
     ctx.strokeRect(0, 0, 512, 512);
+  } else if (type === ('pool_tile' as any)) {
+    // 2.5cm Glass Mosaic Pool Tesserae (Ladrilhos Pastilha Azul Piscina)
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(0, 0, 512, 512);
 
-    ctx.fillStyle = '#f4f4f5';
-    ctx.font = 'bold 28px Fira Code, monospace';
-    ctx.fillText('1m', 20, 48);
-    ctx.fillText('BLOCKOUT', 20, 90);
+    const tesseraSize = 32;
+    const numTess = 512 / tesseraSize;
+    for (let r = 0; r < numTess; r++) {
+      for (let c = 0; c < numTess; c++) {
+        const x = c * tesseraSize;
+        const y = r * tesseraSize;
+
+        // Gradient hue variation per tessera (cobalt, turquoise, sky blue, sapphire)
+        const hueShift = (Math.sin(r * 12.3 + c * 7.7) + 1) * 0.5;
+        const blueVal = Math.round(180 + hueShift * 60);
+        const greenVal = Math.round(100 + hueShift * 75);
+        ctx.fillStyle = `rgb(2, ${greenVal}, ${blueVal})`;
+        ctx.fillRect(x + 1, y + 1, tesseraSize - 2, tesseraSize - 2);
+
+        // Glass tessera top highlight reflection
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.fillRect(x + 1, y + 1, tesseraSize - 2, 4);
+      }
+    }
+
+    // 1mm White Waterproof Grout Grid
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 512; i += tesseraSize) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
+    }
+  } else if (type === ('pool_water' as any)) {
+    // Water Caustics & Wave Ripple Refraction Pattern
+    ctx.fillStyle = '#00aaff';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Deep water glow gradient
+    const centerGrad = ctx.createRadialGradient(256, 256, 20, 256, 256, 280);
+    centerGrad.addColorStop(0, 'rgba(56, 189, 248, 0.95)');
+    centerGrad.addColorStop(0.5, 'rgba(2, 132, 199, 0.9)');
+    centerGrad.addColorStop(1, 'rgba(3, 105, 161, 0.98)');
+    ctx.fillStyle = centerGrad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Caustic light webs (Raios de Sol Refratados na Água)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 2.5;
+    for (let w = 0; w < 16; w++) {
+      ctx.beginPath();
+      const sx = (w * 37) % 512;
+      const sy = (w * 53) % 512;
+      ctx.moveTo(sx, sy);
+      ctx.bezierCurveTo(
+        (sx + 80) % 512,
+        (sy + 40) % 512,
+        (sx + 160) % 512,
+        (sy - 30) % 512,
+        (sx + 240) % 512,
+        (sy + 60) % 512
+      );
+      ctx.stroke();
+    }
   }
 
   return canvas.toDataURL('image/png');

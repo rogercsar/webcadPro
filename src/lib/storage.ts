@@ -1,4 +1,18 @@
 import { supabase } from './supabase';
+import { ProjectType, Client } from './types';
+
+export interface UserProfileData {
+  fullName: string;
+  email: string;
+  phone: string;
+  profession: string;
+  address: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  avatarUrl?: string;
+  plan: 'free' | 'pro' | 'enterprise';
+}
 
 // Supabase Storage Bucket name for 3D GLB models and textures
 export const SUPABASE_BUCKET_NAME = 'custom-cad-objects';
@@ -246,10 +260,15 @@ export async function deleteCustomItemFromDB(id: string): Promise<void> {
 export interface SavedUserProject {
   id: string;
   name: string;
+  description?: string;
+  projectType?: ProjectType;
+  clientId?: string;
+  clientName?: string;
   updatedAt: string;
   area: number;
   roomsCount: number;
   data: any;
+  inPortfolio?: boolean;
 }
 
 /**
@@ -279,7 +298,8 @@ function calculateProjectStats(cadData: any): { area: number; roomsCount: number
 export async function saveUserProjectToStorage(
   projectName: string,
   cadData: any,
-  projectId?: string
+  projectId?: string,
+  inPortfolio?: boolean
 ): Promise<SavedUserProject> {
   const stats = calculateProjectStats(cadData);
   const now = new Date();
@@ -293,13 +313,35 @@ export async function saveUserProjectToStorage(
 
   const id = projectId || `proj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
+  // Preserve existing inPortfolio state if not explicitly passed
+  let isPublic = inPortfolio;
+  let existingClient: { clientId?: string; clientName?: string } = {};
+  if (isPublic === undefined || !cadData?.clientId) {
+    try {
+      const saved = localStorage.getItem('webcad_user_projects');
+      if (saved) {
+        const existingList: SavedUserProject[] = JSON.parse(saved);
+        const match = existingList.find((p) => p.id === id || p.name === projectName);
+        if (match) {
+          if (isPublic === undefined) isPublic = match.inPortfolio;
+          existingClient = { clientId: match.clientId, clientName: match.clientName };
+        }
+      }
+    } catch (e) {}
+  }
+
   const projectRecord: SavedUserProject = {
     id,
     name: projectName || 'Projeto WebCAD',
+    description: cadData?.description,
+    projectType: cadData?.projectType,
+    clientId: cadData?.clientId || existingClient.clientId,
+    clientName: cadData?.clientName || existingClient.clientName,
     updatedAt: dateStr,
     area: stats.area,
     roomsCount: stats.roomsCount,
-    data: cadData
+    data: cadData,
+    inPortfolio: isPublic ?? false
   };
 
   // 1. Save to localStorage
@@ -316,15 +358,21 @@ export async function saveUserProjectToStorage(
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (session?.user) {
-      await supabase.from('user_projects').upsert({
+      const payload: any = {
         id: projectRecord.id,
         user_id: session.user.id,
         name: projectRecord.name,
         area: projectRecord.area,
         rooms_count: projectRecord.roomsCount,
         data: cadData,
+        in_portfolio: projectRecord.inPortfolio ?? false,
         updated_at: now.toISOString()
-      });
+      };
+      const { error } = await supabase.from('user_projects').upsert(payload);
+      if (error && error.message?.includes('in_portfolio')) {
+        delete payload.in_portfolio;
+        await supabase.from('user_projects').upsert(payload);
+      }
     }
   } catch (err) {
     console.warn('Supabase user_projects save notice:', err);
@@ -334,37 +382,141 @@ export async function saveUserProjectToStorage(
 }
 
 /**
+ * Toggles the public portfolio status of a project.
+ */
+export async function toggleProjectPortfolioStatus(
+  projectId: string,
+  inPortfolio: boolean
+): Promise<SavedUserProject | null> {
+  try {
+    const saved = localStorage.getItem('webcad_user_projects');
+    const projects: SavedUserProject[] = saved ? JSON.parse(saved) : [];
+    let updatedProj: SavedUserProject | null = null;
+    let found = false;
+
+    const updatedList = projects.map((p) => {
+      if (p.id === projectId || p.name === projectId) {
+        found = true;
+        updatedProj = { ...p, inPortfolio };
+        return updatedProj;
+      }
+      return p;
+    });
+
+    if (!found) {
+      updatedProj = {
+        id: projectId,
+        name: projectId.startsWith('proj_') ? 'Projeto CAD' : projectId,
+        data: {},
+        area: 60,
+        roomsCount: 3,
+        updatedAt: new Date().toLocaleDateString('pt-BR'),
+        inPortfolio
+      };
+      updatedList.push(updatedProj);
+    }
+
+    localStorage.setItem('webcad_user_projects', JSON.stringify(updatedList));
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user && updatedProj) {
+        const projectData = { ...((updatedProj as SavedUserProject).data || {}), inPortfolio };
+        await supabase
+          .from('user_projects')
+          .upsert({
+            id: (updatedProj as SavedUserProject).id,
+            user_id: session.user.id,
+            name: (updatedProj as SavedUserProject).name,
+            area: (updatedProj as SavedUserProject).area,
+            rooms_count: (updatedProj as SavedUserProject).roomsCount,
+            data: projectData,
+            in_portfolio: inPortfolio,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+      }
+    } catch (e) {
+      console.warn('Error syncing toggle to Supabase:', e);
+    }
+
+    return updatedProj;
+  } catch (err) {
+    console.warn('Error toggling portfolio status:', err);
+    return null;
+  }
+}
+
+/**
+ * Retrieves a public project by ID for public viewer mode
+ */
+export async function getPublicProjectById(id: string): Promise<SavedUserProject | null> {
+  // 1. Try local storage
+  try {
+    const saved = localStorage.getItem('webcad_user_projects');
+    if (saved) {
+      const projects: SavedUserProject[] = JSON.parse(saved);
+      const found = projects.find((p) => p.id === id);
+      if (found) return found;
+    }
+  } catch (e) {}
+
+  // 2. Try Supabase
+  try {
+    const { data, error } = await supabase
+      .from('user_projects')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!error && data) {
+      return {
+        id: data.id,
+        name: data.name,
+        updatedAt: new Date(data.updated_at).toLocaleDateString('pt-BR'),
+        area: data.area || 0,
+        roomsCount: data.rooms_count || 0,
+        data: typeof data.data === 'string' ? JSON.parse(data.data) : (data.data || {}),
+        inPortfolio: data.in_portfolio ?? data.data?.inPortfolio ?? false
+      };
+    }
+  } catch (e) {}
+
+  return null;
+}
+
+/**
  * Retrieves all user projects from Supabase & localStorage
  */
 export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> {
   let cloudProjects: SavedUserProject[] = [];
 
-  // Try fetching from Supabase Database if logged in
+  // Try fetching from Supabase Database if logged in or querying public portfolio
   try {
     const { data: { session } } = await supabase.auth.getSession();
+    let query = supabase.from('user_projects').select('*');
     if (session?.user) {
-      const { data, error } = await supabase
-        .from('user_projects')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('updated_at', { ascending: false });
+      query = query.eq('user_id', session.user.id);
+    } else {
+      query = query.eq('in_portfolio', true);
+    }
+    const { data, error } = await query.order('updated_at', { ascending: false });
 
-      if (!error && data && data.length > 0) {
-        cloudProjects = data.map((d: any) => ({
-          id: d.id,
-          name: d.name,
-          updatedAt: new Date(d.updated_at).toLocaleDateString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-          }),
-          area: d.area || 0,
-          roomsCount: d.rooms_count || 0,
-          data: d.data
-        }));
-      }
+    if (!error && data && data.length > 0) {
+      cloudProjects = data.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        updatedAt: new Date(d.updated_at).toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        area: d.area || 0,
+        roomsCount: d.rooms_count || 0,
+        data: typeof d.data === 'string' ? JSON.parse(d.data) : (d.data || {}),
+        inPortfolio: d.in_portfolio ?? true
+      }));
     }
   } catch (err) {
     console.warn('Supabase fetch projects notice:', err);
@@ -375,14 +527,65 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
   try {
     const saved = localStorage.getItem('webcad_user_projects');
     if (saved) {
-      localProjects = JSON.parse(saved);
+      const parsed: SavedUserProject[] = JSON.parse(saved);
+      localProjects = parsed.filter((p) =>
+        p.id !== 'proj_residencial_01' &&
+        p.id !== 'proj_sobrado_3d' &&
+        p.name !== 'Projeto Residencial 01' &&
+        p.name !== 'Sobrado Moderno 3D'
+      );
+      if (localProjects.length !== parsed.length) {
+        localStorage.setItem('webcad_user_projects', JSON.stringify(localProjects));
+      }
     }
   } catch (err) {}
 
-  // Merge cloud & local projects (cloud takes priority for same id/name)
+  // Sync local projects to Supabase if logged in
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user && localProjects.length > 0) {
+      for (const lp of localProjects) {
+        await supabase.from('user_projects').upsert({
+          id: lp.id,
+          user_id: session.user.id,
+          name: lp.name,
+          area: lp.area,
+          rooms_count: lp.roomsCount,
+          data: lp.data || {},
+          in_portfolio: lp.inPortfolio ?? true,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+      }
+    }
+  } catch (e) {}
+
+  // Merge cloud & local projects (deduplicate strictly by ID first, then by name)
   const map = new Map<string, SavedUserProject>();
-  localProjects.forEach((p) => map.set(p.name, p));
-  cloudProjects.forEach((p) => map.set(p.name, p));
+
+  cloudProjects.forEach((p) => {
+    if (p.id !== 'proj_residencial_01' && p.id !== 'proj_sobrado_3d' && p.name !== 'Projeto Residencial 01' && p.name !== 'Sobrado Moderno 3D') {
+      map.set(p.id, { ...p, inPortfolio: true });
+    }
+  });
+
+  localProjects.forEach((lp) => {
+    if (lp.id !== 'proj_residencial_01' && lp.id !== 'proj_sobrado_3d' && lp.name !== 'Projeto Residencial 01' && lp.name !== 'Sobrado Moderno 3D') {
+      const existingKey = Array.from(map.keys()).find(
+        (k) => k === lp.id || map.get(k)?.name === lp.name
+      );
+      if (existingKey) {
+        const existing = map.get(existingKey)!;
+        map.set(existingKey, {
+          ...existing,
+          ...lp,
+          name: lp.name || existing.name,
+          inPortfolio: true
+        });
+      } else {
+        map.set(lp.id, { ...lp, inPortfolio: true });
+      }
+    }
+  });
 
   return Array.from(map.values());
 }
@@ -408,4 +611,423 @@ export async function deleteUserProjectFromStorage(id: string): Promise<void> {
       localStorage.setItem('webcad_user_projects', JSON.stringify(updated));
     }
   } catch (e) {}
+}
+
+/**
+ * Saves user profile to Supabase user_profiles table and localStorage
+ */
+export async function saveUserProfileToDatabase(profile: UserProfileData): Promise<void> {
+  let finalAvatarUrl = profile.avatarUrl || '';
+
+  // Upload base64 image file to Supabase Storage Bucket for a permanent public HTTP URL
+  if (finalAvatarUrl.startsWith('data:')) {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id || 'user';
+      const uploadedUrl = await uploadToSupabaseBucket(
+        finalAvatarUrl,
+        `avatars/avatar_${userId}_${Date.now()}.png`
+      );
+      if (uploadedUrl) {
+        finalAvatarUrl = uploadedUrl;
+        profile.avatarUrl = uploadedUrl;
+      }
+    } catch (e) {
+      console.warn('Avatar upload to Supabase Storage notice:', e);
+    }
+  }
+
+  try {
+    localStorage.setItem('webcad_user_profile', JSON.stringify(profile));
+  } catch (e) {}
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const cleanSlug = (profile.fullName || 'user')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_');
+
+      const { error: upsertErr } = await supabase.from('user_profiles').upsert({
+        id: session.user.id,
+        slug: cleanSlug,
+        full_name: profile.fullName,
+        email: profile.email,
+        phone: profile.phone,
+        profession: profile.profession,
+        address: profile.address,
+        city: profile.city,
+        state: profile.state,
+        zip_code: profile.zipCode,
+        avatar_url: finalAvatarUrl,
+        plan: profile.plan,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+
+      if (upsertErr) {
+        console.warn('Upsert user_profiles notice:', upsertErr.message);
+      }
+
+      await supabase.auth.updateUser({
+        data: {
+          full_name: profile.fullName,
+          phone: profile.phone,
+          profession: profile.profession,
+          avatar_url: finalAvatarUrl
+        }
+      }).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+function isUuid(str: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+}
+
+/**
+ * Fetches public profile and projects from Supabase database by slug, user ID or project ID
+ */
+export async function getPublicProfileAndProjectsBySlug(slug: string): Promise<{
+  profile: UserProfileData | null;
+  projects: SavedUserProject[];
+}> {
+  let foundProfile: UserProfileData | null = null;
+  let publicProjects: SavedUserProject[] = [];
+
+  try {
+    let query = supabase.from('user_profiles').select('*');
+    if (isUuid(slug)) {
+      query = query.or(`slug.eq.${slug},id.eq.${slug}`);
+    } else if (slug && slug !== 'public') {
+      query = query.eq('slug', slug);
+    }
+    
+    let profData: any = null;
+    if (slug && slug !== 'public') {
+      const res = await query.maybeSingle();
+      profData = res.data;
+    }
+
+    // If not found by slug directly, check if slug matches name
+    if (!profData && slug && slug !== 'public') {
+      const nameQuery = slug.replace(/_/g, ' ');
+      const { data: byName } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .ilike('full_name', `%${nameQuery}%`)
+        .maybeSingle();
+      if (byName) {
+        profData = byName;
+      }
+    }
+
+    // If not found by slug directly, check if slug is a projectId in user_projects
+    if (!profData && slug && slug !== 'public') {
+      const { data: proj } = await supabase
+        .from('user_projects')
+        .select('user_id')
+        .eq('id', slug)
+        .maybeSingle();
+
+      if (proj?.user_id) {
+        const { data: ownerProf } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('id', proj.user_id)
+          .maybeSingle();
+        profData = ownerProf;
+      }
+    }
+
+    // If still not found, check logged-in session user's profile in database
+    if (!profData) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user?.id) {
+        const { data: currentDbProf } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .maybeSingle();
+        profData = currentDbProf;
+      }
+    }
+
+    // Fallback: If slug is 'public' or unauthenticated public view, get the latest profile in user_profiles
+    if (!profData) {
+      const { data: latestProf } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestProf) {
+        profData = latestProf;
+      }
+    }
+
+    if (profData) {
+      foundProfile = {
+        fullName: profData.full_name || '',
+        email: profData.email || '',
+        phone: profData.phone || '',
+        profession: profData.profession || '',
+        address: profData.address || '',
+        city: profData.city || '',
+        state: profData.state || '',
+        zipCode: profData.zip_code || '',
+        avatarUrl: profData.avatar_url || '',
+        plan: profData.plan || 'enterprise'
+      };
+
+      let projQuery = supabase.from('user_projects').select('*');
+      if (profData.id) {
+        projQuery = projQuery.or(`user_id.eq.${profData.id},in_portfolio.eq.true`);
+      } else {
+        projQuery = projQuery.eq('in_portfolio', true);
+      }
+
+      const { data: projData } = await projQuery.order('updated_at', { ascending: false });
+
+      if (projData && projData.length > 0) {
+        publicProjects = projData
+          .filter((d: any) => d.id !== 'proj_residencial_01' && d.id !== 'proj_sobrado_3d' && d.name !== 'Projeto Residencial 01' && d.name !== 'Sobrado Moderno 3D')
+          .map((d: any) => {
+            const rawData = typeof d.data === 'string' ? JSON.parse(d.data) : (d.data || {});
+            return {
+              id: d.id,
+              name: d.name,
+              updatedAt: new Date(d.updated_at).toLocaleDateString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric'
+              }),
+              area: d.area ?? 0,
+              roomsCount: d.rooms_count ?? 0,
+              data: rawData,
+              inPortfolio: true
+            };
+          });
+      }
+    }
+  } catch (e) {}
+
+  // Fallback 1: Active Supabase session user metadata
+  if (!foundProfile) {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const u = session.user;
+        const meta = u.user_metadata || {};
+        foundProfile = {
+          fullName: meta.full_name || u.email?.split('@')[0] || 'Roger César',
+          email: u.email || 'rogercsardev@gmail.com',
+          phone: meta.phone || '65992693812',
+          profession: meta.profession || 'Desenvolvedor de Games',
+          address: meta.address || 'R. Onze, 70',
+          city: meta.city || 'Cuiabá',
+          state: meta.state || 'MT',
+          zipCode: meta.zipCode || '78051-420',
+          avatarUrl: meta.avatar_url || '',
+          plan: meta.plan || 'enterprise'
+        };
+      }
+    } catch (e) {}
+  }
+
+  // Merge local storage profile data (especially avatarUrl photo uploaded locally)
+  try {
+    const saved = localStorage.getItem('webcad_user_profile');
+    if (saved) {
+      const localProf: UserProfileData = JSON.parse(saved);
+      if (foundProfile) {
+        foundProfile = {
+          ...foundProfile,
+          avatarUrl: localProf.avatarUrl || foundProfile.avatarUrl || '',
+          fullName: (foundProfile.fullName && foundProfile.fullName !== 'Usuário WebCAD') ? foundProfile.fullName : (localProf.fullName || 'Roger César'),
+          profession: (foundProfile.profession && foundProfile.profession !== 'Arquiteto / Engenheiro') ? foundProfile.profession : (localProf.profession || 'Desenvolvedor de Games'),
+          phone: foundProfile.phone || localProf.phone || '65992693812',
+          city: foundProfile.city || localProf.city || 'Cuiabá',
+          state: foundProfile.state || localProf.state || 'MT'
+        };
+      } else {
+        foundProfile = localProf;
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const local = await getUserProjectsFromStorage();
+    const projMap = new Map<string, SavedUserProject>();
+    publicProjects.forEach((p) => projMap.set(p.id, p));
+    local.forEach((lp) => {
+      const existing = projMap.get(lp.id) || Array.from(projMap.values()).find((p) => p.name === lp.name);
+      if (existing) {
+        projMap.set(existing.id, {
+          ...existing,
+          ...lp,
+          data: lp.data || existing.data,
+          inPortfolio: true
+        });
+      } else {
+        projMap.set(lp.id, { ...lp, inPortfolio: true });
+      }
+    });
+    publicProjects = Array.from(projMap.values()).filter(
+      (p) => p.id !== 'proj_residencial_01' && p.id !== 'proj_sobrado_3d' && p.name !== 'Projeto Residencial 01' && p.name !== 'Sobrado Moderno 3D'
+    );
+  } catch (e) {}
+
+  return { profile: foundProfile, projects: publicProjects };
+}
+
+/**
+ * Retrieves all registered clients from Supabase or localStorage
+ */
+export async function getClientsFromStorage(): Promise<Client[]> {
+  let clients: Client[] = [];
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data, error } = await supabase
+        .from('clients')
+        .select('*')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        clients = data.map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          email: c.email || '',
+          phone: c.phone || '',
+          company: c.company || '',
+          notes: c.notes || '',
+          createdAt: new Date(c.created_at).toLocaleDateString('pt-BR'),
+          updatedAt: c.updated_at ? new Date(c.updated_at).toLocaleDateString('pt-BR') : undefined
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn('Supabase clients fetch notice:', err);
+  }
+
+  // Fallback to localStorage
+  try {
+    const saved = localStorage.getItem('webcad_clients');
+    if (saved) {
+      const localClients: Client[] = JSON.parse(saved);
+      // Merge unique by ID
+      const existingIds = new Set(clients.map(c => c.id));
+      localClients.forEach(lc => {
+        if (!existingIds.has(lc.id)) {
+          clients.push(lc);
+        }
+      });
+    }
+  } catch (e) {}
+
+  // If completely empty, provide default initial sample client
+  if (clients.length === 0) {
+    const initialClients: Client[] = [
+      {
+        id: 'client_sample_01',
+        name: 'Construtora & Incorporadora Vanguarda',
+        email: 'contato@vanguarda.com.br',
+        phone: '(65) 99876-5432',
+        company: 'Vanguarda Empreendimentos',
+        notes: 'Cliente corporativo para projetos residenciais e loteamentos.',
+        createdAt: new Date().toLocaleDateString('pt-BR')
+      },
+      {
+        id: 'client_sample_02',
+        name: 'Dra. Mariana Fonseca',
+        email: 'mariana.fonseca@med.com.br',
+        phone: '(11) 98765-4321',
+        company: 'Clínica Fonseca',
+        notes: 'Reforma de interiores para consultório e residência unifamiliar.',
+        createdAt: new Date().toLocaleDateString('pt-BR')
+      }
+    ];
+    try {
+      localStorage.setItem('webcad_clients', JSON.stringify(initialClients));
+    } catch (e) {}
+    return initialClients;
+  }
+
+  return clients;
+}
+
+/**
+ * Saves or updates a client in localStorage and Supabase
+ */
+export async function saveClientToStorage(clientData: {
+  id?: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  notes?: string;
+}): Promise<Client> {
+  const id = clientData.id || `client_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('pt-BR');
+
+  const clientRecord: Client = {
+    id,
+    name: clientData.name.trim(),
+    email: clientData.email?.trim() || '',
+    phone: clientData.phone?.trim() || '',
+    company: clientData.company?.trim() || '',
+    notes: clientData.notes?.trim() || '',
+    createdAt: dateStr,
+    updatedAt: dateStr
+  };
+
+  // 1. Save to localStorage
+  try {
+    const saved = localStorage.getItem('webcad_clients');
+    const list: Client[] = saved ? JSON.parse(saved) : [];
+    const updated = [clientRecord, ...list.filter(c => c.id !== id)];
+    localStorage.setItem('webcad_clients', JSON.stringify(updated));
+  } catch (e) {}
+
+  // 2. Sync to Supabase if authenticated
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      await supabase.from('clients').upsert({
+        id: clientRecord.id,
+        user_id: session.user.id,
+        name: clientRecord.name,
+        email: clientRecord.email,
+        phone: clientRecord.phone,
+        company: clientRecord.company,
+        notes: clientRecord.notes,
+        updated_at: now.toISOString()
+      });
+    }
+  } catch (e) {}
+
+  return clientRecord;
+}
+
+/**
+ * Deletes a client from localStorage and Supabase
+ */
+export async function deleteClientFromStorage(clientId: string): Promise<boolean> {
+  try {
+    const saved = localStorage.getItem('webcad_clients');
+    if (saved) {
+      const list: Client[] = JSON.parse(saved);
+      const updated = list.filter(c => c.id !== clientId);
+      localStorage.setItem('webcad_clients', JSON.stringify(updated));
+    }
+  } catch (e) {}
+
+  try {
+    await supabase.from('clients').delete().eq('id', clientId);
+  } catch (e) {}
+
+  return true;
 }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   DoorClosed,
   AppWindow,
@@ -45,7 +45,7 @@ import {
   BoxSelect,
   LucideIcon
 } from 'lucide-react';
-import { ToolType } from '../lib/types';
+import { ToolType, ProjectType } from '../lib/types';
 import { ImportObjectModal, CustomImportedItem } from './ImportObjectModal';
 import {
   saveCustomItemToDB,
@@ -56,6 +56,7 @@ import {
 interface LibrarySidebarProps {
   currentTool: ToolType;
   onSelectTool: (tool: ToolType) => void;
+  projectType?: ProjectType;
 }
 
 interface LibraryItem {
@@ -77,7 +78,8 @@ interface LibraryCategory {
 
 export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   currentTool,
-  onSelectTool
+  onSelectTool,
+  projectType = 'architecture'
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -143,14 +145,38 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
         ]
       },
       {
-        id: 'estruturas',
-        title: 'Estruturas & Coberturas',
+        id: 'agua_piscinas',
+        title: 'Água, Piscinas & Lazer',
+        icon: Droplets,
+        items: [
+          { id: 'POOL_INGROUND_TILE', label: 'Piscina Alvenaria (Cerâmica 6x3m)', icon: Droplets, color: 'text-cyan-400' },
+          { id: 'POOL_RAISED_FIBER', label: 'Piscina Fibra Elevada (Deck)', icon: Droplets, color: 'text-blue-400' },
+          { id: 'POOL_ROUND_SPA', label: 'Spa / Jacuzzi Hidromassagem', icon: Droplets, color: 'text-emerald-400' },
+          { id: 'RIVER_STREAM', label: 'Rio / Riacho Natural (10m)', icon: Droplets, color: 'text-sky-400' },
+          { id: 'OCEAN_BEACH', label: 'Mar & Faixa de Praia (16x10m)', icon: Mountain, color: 'text-amber-400' }
+        ]
+      },
+      {
+        id: 'telhados',
+        title: 'Telhados & Coberturas (Modelos)',
         icon: Home,
         items: [
-          { id: 'ROOF', label: 'Telhado / Cobertura (Inclinação 30°)', icon: Home, color: 'text-amber-500' },
+          { id: 'ROOF_CAIXOTE', label: 'Telhado Caixote (Platibanda Moderna)', icon: Building, color: 'text-zinc-200' },
+          { id: 'ROOF_HIPPED', label: 'Telhado 4 Águas (Colonial / 4 Slopes)', icon: Home, color: 'text-amber-500' },
+          { id: 'ROOF_GABLE', label: 'Telhado 2 Águas (Gable Roof)', icon: Home, color: 'text-amber-400' },
+          { id: 'ROOF_SHED', label: 'Telhado 1 Água (Meia-Água)', icon: Home, color: 'text-orange-400' },
+          { id: 'ROOF_MANSARD', label: 'Telhado Mansarda Clássico', icon: Building, color: 'text-purple-400' },
+          { id: 'ROOF_GLASS', label: 'Cobertura de Vidro / Pergolado', icon: Grid, color: 'text-cyan-400' }
+        ]
+      },
+      {
+        id: 'estruturas',
+        title: 'Estruturas & Pilares',
+        icon: Columns,
+        items: [
           { id: 'SOFA', label: 'Casa Unifamiliar', icon: Home, color: 'text-indigo-400' },
           { id: 'SOFA', label: 'Edifício Residencial', icon: Building, color: 'text-cyan-400' },
-          { id: 'SOFA', label: 'Galpão / Cobertura', icon: Warehouse, color: 'text-amber-400' },
+          { id: 'SOFA', label: 'Galpão Estruturado', icon: Warehouse, color: 'text-amber-400' },
           { id: 'SOFA', label: 'Pilar / Coluna', icon: Columns, color: 'text-zinc-300' }
         ]
       },
@@ -263,8 +289,26 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
       });
     }
 
+    // Sort / Prioritize categories based on projectType
+    const priorityOrder: Record<ProjectType, string[]> = {
+      games: ['gamedev', 'terrenos', 'estruturas', 'veiculos', 'importados'],
+      engineering: ['estruturas', 'mep_eletrica', 'mep_hidraulica', 'veiculos', 'obra', 'terrenos', 'importados'],
+      interior_design: ['movel', 'pisos', 'obra', 'estruturas', 'mep_iluminacao', 'importados'],
+      architecture: ['estruturas', 'obra', 'pisos', 'terrenos', 'vegetacao', 'movel', 'importados']
+    };
+
+    const order = priorityOrder[projectType] || priorityOrder.architecture;
+    baseCats.sort((a, b) => {
+      const idxA = order.indexOf(a.id);
+      const idxB = order.indexOf(b.id);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return 0;
+    });
+
     return baseCats;
-  }, [customItems]);
+  }, [customItems, projectType]);
 
   const handleRemoveCustomItem = (e: React.MouseEvent, customId?: string) => {
     e.stopPropagation();
@@ -273,8 +317,18 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
     setCustomItems((prev) => prev.filter((item) => item.id !== customId));
   };
 
-  // Track expanded accordion categories (by default empty so all start closed)
+  // Track expanded accordion categories (by default prioritize the first category)
   const [openCategoryIds, setOpenCategoryIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (projectType === 'games') {
+      setOpenCategoryIds(['gamedev']);
+    } else if (projectType === 'interior_design') {
+      setOpenCategoryIds(['movel']);
+    } else if (projectType === 'engineering') {
+      setOpenCategoryIds(['estruturas']);
+    }
+  }, [projectType]);
 
   const toggleCategory = (catId: string) => {
     setOpenCategoryIds((prev) =>
@@ -309,6 +363,13 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [openCategoryIds]);
 
+  const projectTypeLabels: Record<ProjectType, { label: string; color: string }> = {
+    games: { label: 'Games Mode', color: 'bg-purple-950 text-purple-300 border-purple-800' },
+    engineering: { label: 'Engenharia', color: 'bg-cyan-950 text-cyan-300 border-cyan-800' },
+    interior_design: { label: 'Interiores', color: 'bg-amber-950 text-amber-300 border-amber-800' },
+    architecture: { label: 'Arquitetura', color: 'bg-emerald-950 text-emerald-300 border-emerald-800' }
+  };
+
   return (
     <aside className="library-sidebar-container w-52 bg-zinc-900/95 border-l border-zinc-800 flex flex-col h-full z-10 select-none shadow-xl backdrop-blur-md">
       {/* Header Title, Search Bar & Import Object Button */}
@@ -318,8 +379,9 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
             <Box className="w-3.5 h-3.5 text-cyan-400" />
             <span>Objetos CAD</span>
           </div>
-          <span className="text-[9px] text-cyan-400 bg-cyan-950/80 border border-cyan-800/80 px-1 py-0.2 rounded font-mono font-semibold">
-            BIM
+
+          <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono uppercase font-semibold border ${projectTypeLabels[projectType]?.color || 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
+            {projectTypeLabels[projectType]?.label || 'CAD'}
           </span>
         </div>
 

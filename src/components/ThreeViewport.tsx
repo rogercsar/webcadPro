@@ -1,7 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Sun, Download, RefreshCw, Box, Upload, Palette, Check, Compass, Mountain, Maximize2, Minimize2, Columns } from 'lucide-react';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SAOPass } from 'three/examples/jsm/postprocessing/SAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import {
+  Sun,
+  Download,
+  RefreshCw,
+  Box,
+  Upload,
+  Palette,
+  Check,
+  Compass,
+  Mountain,
+  Maximize2,
+  Minimize2,
+  Columns,
+  Sparkles,
+  Sliders
+} from 'lucide-react';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
 import {
   build3DSceneObjects,
@@ -15,6 +34,7 @@ import {
 } from '../engine/threeRenderEngine';
 import { exportProjectToGLB } from '../engine/glbExporter';
 import { exportProjectToOBJ } from '../engine/objExporter';
+import { ProjectType } from '../lib/types';
 
 interface ThreeViewportProps {
   engine: CadCanvasEngine | null;
@@ -22,6 +42,7 @@ interface ThreeViewportProps {
   tick?: number;
   splitMode?: '2d-only' | 'split' | '3d-only';
   onSetSplitMode?: (mode: '2d-only' | 'split' | '3d-only') => void;
+  projectType?: ProjectType;
 }
 
 export const ThreeViewport: React.FC<ThreeViewportProps> = ({
@@ -29,11 +50,14 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
   projectName = 'novo_projeto',
   tick = 0,
   splitMode = 'split',
-  onSetSplitMode
+  onSetSplitMode,
+  projectType = 'architecture'
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const composerRef = useRef<EffectComposer | null>(null);
+  const saoPassRef = useRef<SAOPass | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const skyDomeRef = useRef<THREE.Mesh | null>(null);
@@ -42,15 +66,46 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
   const gltfInputRef = useRef<HTMLInputElement | null>(null);
   const textureInputRef = useRef<HTMLInputElement | null>(null);
 
+  const getInitialTerrain = (pType: ProjectType): GroundTerrainType => {
+    switch (pType) {
+      case 'games':
+        return 'greybox';
+      case 'engineering':
+        return 'concrete';
+      case 'interior_design':
+        return 'tiles';
+      case 'architecture':
+      default:
+        return 'grass';
+    }
+  };
+
   const [lightIntensity, setLightIntensity] = useState<number>(1.2);
+  const [exposure, setExposure] = useState<number>(1.2);
+  const [isSaoEnabled, setIsSaoEnabled] = useState<boolean>(true);
+  const [showRoofs, setShowRoofs] = useState<boolean>(true);
   const [sunElevation, setSunElevation] = useState<number>(72);
   const [sunAzimuth, setSunAzimuth] = useState<number>(90);
-  const [selectedGroundTerrain, setSelectedGroundTerrain] = useState<GroundTerrainType>('earth');
+  const [selectedGroundTerrain, setSelectedGroundTerrain] = useState<GroundTerrainType>(() => getInitialTerrain(projectType));
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isExportingOBJ, setIsExportingOBJ] = useState<boolean>(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [selectedTexturePreset, setSelectedTexturePreset] = useState<string>('wood');
   const [textureRepeat, setTextureRepeat] = useState<number>(4);
+
+  // Update tone mapping exposure dynamically
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.toneMappingExposure = exposure;
+    }
+  }, [exposure]);
+
+  // Update SAOPass status dynamically
+  useEffect(() => {
+    if (saoPassRef.current) {
+      saoPassRef.current.enabled = isSaoEnabled;
+    }
+  }, [isSaoEnabled]);
 
   // 1. Initialize Three.js Viewport
   useEffect(() => {
@@ -66,18 +121,49 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 2000);
     camera.position.set(-12, 16, 20);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    // 1. WebGLRenderer with ACESFilmicToneMapping, PCFSoftShadowMap and SRGB Color Space
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = exposure;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // 2. Post-Processing EffectComposer with SAOPass (Ambient Occlusion) & OutputPass
+    let composer: EffectComposer | null = null;
+    let saoPass: SAOPass | null = null;
+    try {
+      composer = new EffectComposer(renderer);
+      const renderPass = new RenderPass(scene, camera);
+      composer.addPass(renderPass);
+
+      saoPass = new SAOPass(scene, camera);
+      saoPass.params.saoBias = 0.5;
+      saoPass.params.saoIntensity = 0.003;
+      saoPass.params.saoScale = 100;
+      saoPass.params.saoKernelRadius = 35;
+      saoPass.params.saoMinResolution = 0;
+      saoPass.params.saoBlur = true;
+      saoPass.params.saoBlurRadius = 8;
+      saoPass.params.saoBlurStdDev = 4;
+      saoPass.params.saoBlurDepthCutoff = 0.01;
+      saoPass.enabled = isSaoEnabled;
+      composer.addPass(saoPass);
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+
+      composerRef.current = composer;
+      saoPassRef.current = saoPass;
+    } catch (err) {
+      console.warn('EffectComposer or SAOPass fallback to direct WebGL render:', err);
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -99,19 +185,26 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
     scene.add(ambientLight);
 
+    // Architectural Hemisphere Bounce Light (Sky Blue + Warm Earth Reflection)
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x57534e, 0.65);
+    hemiLight.position.set(0, 50, 0);
+    scene.add(hemiLight);
+
+    // High quality Directional Sun Light
     const dirLight = new THREE.DirectionalLight(0xfff8eb, lightIntensity);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
     dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.bias = -0.0003;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.02;
 
-    const d = 35;
+    const d = 40;
     dirLight.shadow.camera.left = -d;
     dirLight.shadow.camera.right = d;
     dirLight.shadow.camera.top = d;
     dirLight.shadow.camera.bottom = -d;
-    dirLight.shadow.camera.near = 1;
-    dirLight.shadow.camera.far = 250;
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 300;
 
     scene.add(dirLight);
     lightRef.current = dirLight;
@@ -138,7 +231,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       engine.items,
       engine.wiresPipes,
       selectedGroundTerrain,
-      engine.roofs || []
+      showRoofs ? (engine.roofs || []) : []
     );
     scene.add(projectRoot);
     projectRootRef.current = projectRoot;
@@ -277,11 +370,11 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       engine.items,
       engine.wiresPipes,
       selectedGroundTerrain,
-      engine.roofs || []
+      showRoofs ? (engine.roofs || []) : []
     );
     sceneRef.current.add(newProjectRoot);
     projectRootRef.current = newProjectRoot;
-  }, [tick, engine, selectedGroundTerrain]);
+  }, [tick, engine, selectedGroundTerrain, showRoofs]);
 
   // Handle Resize on Split-Screen Layout changes
   useEffect(() => {
@@ -303,7 +396,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
   const handleSunElevationChange = (val: number) => {
     setSunElevation(val);
-    if (!lightRef.current) return;
+    if (!lightRef.current || !skyDomeRef.current) return;
     const sun = new THREE.Vector3();
     const phi = THREE.MathUtils.degToRad(90 - val);
     const theta = THREE.MathUtils.degToRad(sunAzimuth);
@@ -313,38 +406,33 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
   const handleSunAzimuthChange = (val: number) => {
     setSunAzimuth(val);
-    if (!lightRef.current) return;
+    if (!lightRef.current || !skyDomeRef.current) return;
     const sun = new THREE.Vector3();
     const phi = THREE.MathUtils.degToRad(90 - sunElevation);
     const theta = THREE.MathUtils.degToRad(val);
     sun.setFromSphericalCoords(1, phi, theta);
     lightRef.current.position.copy(sun).multiplyScalar(100);
-    if (skyDomeRef.current) {
-      skyDomeRef.current.rotation.y = THREE.MathUtils.degToRad(val);
-    }
+    skyDomeRef.current.rotation.y = THREE.MathUtils.degToRad(val);
   };
 
-  const handleGroundTerrainChange = (terrain: GroundTerrainType) => {
-    setSelectedGroundTerrain(terrain);
-    if (sceneRef.current) {
-      const baseGroundMesh = sceneRef.current.getObjectByName('WebCAD_Base_Ground_Terrain') as THREE.Mesh;
-      if (baseGroundMesh) {
-        const config = GROUND_TERRAIN_CONFIGS[terrain] || GROUND_TERRAIN_CONFIGS.earth;
-        baseGroundMesh.material = new THREE.MeshStandardMaterial({
-          color: config.color,
-          roughness: config.roughness,
-          metalness: config.metalness
-        });
-        if (config.textureType) {
-          const texSrc = generateProceduralTexture(config.textureType);
-          if (texSrc) {
-            applyDynamicTexture(baseGroundMesh, texSrc, { repeatX: 24, repeatY: 24 });
-          }
-        }
-        setStatusNotice(`Terreno alterado para: ${config.label}`);
-        setTimeout(() => setStatusNotice(null), 3000);
-      }
+  const handleGroundTerrainChange = (terrainType: GroundTerrainType) => {
+    setSelectedGroundTerrain(terrainType);
+    if (!sceneRef.current || !engine) return;
+    if (projectRootRef.current) {
+      sceneRef.current.remove(projectRootRef.current);
     }
+    const projectRoot = build3DSceneObjects(
+      engine.chains,
+      engine.chainProperties,
+      engine.hostedObjs,
+      engine.floors,
+      engine.items,
+      engine.wiresPipes,
+      terrainType,
+      showRoofs ? (engine.roofs || []) : []
+    );
+    sceneRef.current.add(projectRoot);
+    projectRootRef.current = projectRoot;
   };
 
   const handleExportGLB = async () => {
@@ -451,7 +539,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       <div className="h-9 bg-zinc-900 border-b border-zinc-800 px-3 flex items-center justify-between text-xs text-zinc-200 z-1 overflow-x-auto">
         <div className="flex items-center gap-1.5 font-bold flex-shrink-0">
           <Box className="w-4 h-4 text-cyan-400" />
-          <span className="hidden sm:inline">Ambiente 3D</span>
+          <span className="hidden sm:inline">Ambiente 3D Fotorrealista</span>
         </div>
 
         {statusNotice && (
@@ -462,6 +550,48 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
         )}
 
         <div className="flex items-center gap-2 flex-shrink-0">
+          {/* Ambient Occlusion (SSAO / SAO) Toggle */}
+          <button
+            onClick={() => setIsSaoEnabled((prev) => !prev)}
+            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border transition-all cursor-pointer ${
+              isSaoEnabled
+                ? 'bg-cyan-950 text-cyan-300 border-cyan-700 shadow-sm'
+                : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+            }`}
+            title="Ativar/Desativar Oclusão Ambiental (SSAO / SAO) para Sombras de Contato Realistas"
+          >
+            <Sparkles className="w-3 h-3 text-cyan-400" />
+            <span>SSAO {isSaoEnabled ? 'On' : 'Off'}</span>
+          </button>
+
+          {/* Roofs Visibility Toggle */}
+          <button
+            onClick={() => setShowRoofs((prev) => !prev)}
+            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border transition-all cursor-pointer ${
+              showRoofs
+                ? 'bg-amber-950 text-amber-300 border-amber-800 shadow-sm'
+                : 'bg-zinc-950 text-zinc-500 border-zinc-800 hover:text-zinc-300'
+            }`}
+            title="Exibir ou Ocultar Telhados na Visualização 3D"
+          >
+            <span className="text-amber-400">🏠</span>
+            <span>Telhado {showRoofs ? 'On' : 'Off'}</span>
+          </button>
+
+          {/* Exposure Slider */}
+          <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-1.5 py-0.5 rounded" title="Exposição Cinematográfica (Tone Mapping)">
+            <Sliders className="w-3 h-3 text-cyan-400" />
+            <input
+              type="range"
+              min="0.6"
+              max="2.0"
+              step="0.05"
+              value={exposure}
+              onChange={(e) => setExposure(parseFloat(e.target.value))}
+              className="w-12 accent-cyan-400 cursor-pointer"
+            />
+          </div>
+
           {/* Sun Elevation */}
           <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-1.5 py-0.5 rounded" title="Elevação Solar (Hora do Dia)">
             <Sun className="w-3 h-3 text-amber-400" />

@@ -18,17 +18,31 @@ import { AuthModal } from './components/AuthModal';
 import { Dashboard } from './components/Dashboard';
 import { CadCanvasEngine } from './engine/cadCanvasEngine';
 import { exportProjectToGLB } from './engine/glbExporter';
-import { ToolType, ItemObject, FloorPolygon, BimMetadata, CadProject } from './lib/types';
+import { ToolType, ItemObject, FloorPolygon, BimMetadata, CadProject, ProjectType } from './lib/types';
 import { UserProfileData } from './components/ProfileModal';
-import { saveUserProjectToStorage } from './lib/storage';
+import { saveUserProjectToStorage, toggleProjectPortfolioStatus, saveUserProfileToDatabase } from './lib/storage';
 import { supabase } from './lib/supabase';
+import { ShareModal } from './components/ShareModal';
+import { PublicViewer } from './components/PublicViewer';
+import { NewProjectModal, NewProjectFormData } from './components/NewProjectModal';
+import { ClientsPage } from './components/ClientsPage';
+import { generateZonedLayout, convertZonedLayoutToCADData } from './engine/zoningEngine';
 
 export const App: React.FC = () => {
   const engineRef = useRef<CadCanvasEngine | null>(null);
 
-  // App View state: 'landing' | 'dashboard' | 'editor'
-  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'editor'>(() => {
+  // App View state: 'landing' | 'dashboard' | 'clients' | 'editor' | 'public-viewer'
+  const [currentView, setCurrentView] = useState<'landing' | 'dashboard' | 'clients' | 'editor' | 'public-viewer'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('portfolio') || params.get('share') || params.get('project')) return 'public-viewer';
     return (localStorage.getItem('webcad_current_view') as any) || 'landing';
+  });
+
+  const [publicViewerProjectId, setPublicViewerProjectId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const p = params.get('portfolio');
+    if (p) return p === 'true' ? 'public' : p;
+    return params.get('share') || params.get('project') || null;
   });
 
   // Auth modal state
@@ -37,21 +51,72 @@ export const App: React.FC = () => {
 
   const [activeProjectName, setActiveProjectName] = useState<string>('Projeto Residencial 01');
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeProjectType, setActiveProjectType] = useState<ProjectType>('architecture');
+  const [activeProjectDescription, setActiveProjectDescription] = useState<string>('');
+  const [activeClientId, setActiveClientId] = useState<string | undefined>(undefined);
+  const [activeClientName, setActiveClientName] = useState<string | undefined>(undefined);
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState<boolean>(false);
+  const [activeProjectInPortfolio, setActiveProjectInPortfolio] = useState<boolean>(false);
+  const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
 
-  const [userProfile, setUserProfile] = useState<UserProfileData>({
-    fullName: 'Usuário WebCAD',
-    email: 'usuario@exemplo.com',
-    phone: '',
-    profession: 'Arquiteto / Engenheiro',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    plan: 'enterprise'
+  const [userProfile, setUserProfile] = useState<UserProfileData>(() => {
+    try {
+      const saved = localStorage.getItem('webcad_user_profile');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {}
+    return {
+      fullName: 'Roger César',
+      email: 'rogercsardev@gmail.com',
+      phone: '65992693812',
+      profession: 'Desenvolvedor de Games',
+      address: 'R. Onze, 70',
+      city: 'Cuiabá',
+      state: 'MT',
+      zipCode: '78051-420',
+      plan: 'enterprise'
+    };
   });
 
-  const handleSetView = (view: 'landing' | 'dashboard' | 'editor') => {
+  const handleUpdateUserProfile = async (updated: UserProfileData) => {
+    setUserProfile(updated);
+    try {
+      localStorage.setItem('webcad_user_profile', JSON.stringify(updated));
+    } catch (e) {}
+
+    await saveUserProfileToDatabase(updated);
+
+    try {
+      const savedStr = localStorage.getItem('webcad_user_profile');
+      if (savedStr) {
+        setUserProfile(JSON.parse(savedStr));
+      }
+    } catch (e) {}
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        const payloadMeta: any = {
+          full_name: updated.fullName,
+          phone: updated.phone,
+          profession: updated.profession,
+          address: updated.address,
+          city: updated.city,
+          state: updated.state,
+          zipCode: updated.zipCode,
+          plan: updated.plan
+        };
+        if (updated.avatarUrl && !updated.avatarUrl.startsWith('data:')) {
+          payloadMeta.avatar_url = updated.avatarUrl;
+        }
+
+        supabase.auth.updateUser({ data: payloadMeta }).catch(() => {});
+      }
+    });
+  };
+
+  const handleSetView = (view: 'landing' | 'dashboard' | 'clients' | 'editor' | 'public-viewer') => {
     setCurrentView(view);
     localStorage.setItem('webcad_current_view', view);
   };
@@ -60,19 +125,43 @@ export const App: React.FC = () => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         const u = session.user;
-        setUserProfile((prev) => ({
-          ...prev,
-          email: u.email || prev.email,
-          fullName: u.user_metadata?.full_name || u.email?.split('@')[0] || prev.fullName,
-          avatarUrl: u.user_metadata?.avatar_url || prev.avatarUrl,
-          plan: 'enterprise'
-        }));
-        const savedView = localStorage.getItem('webcad_current_view');
-        if (savedView && savedView !== 'landing') {
-          setCurrentView(savedView as any);
-        } else {
-          setCurrentView('dashboard');
-          localStorage.setItem('webcad_current_view', 'dashboard');
+        const meta = u.user_metadata || {};
+        setUserProfile((prev) => {
+          const savedLocalStr = localStorage.getItem('webcad_user_profile');
+          let savedLocal: Partial<UserProfileData> = {};
+          if (savedLocalStr) {
+            try {
+              savedLocal = JSON.parse(savedLocalStr);
+            } catch (e) {}
+          }
+
+          const updated: UserProfileData = {
+            fullName: meta.full_name || savedLocal.fullName || prev.fullName || u.email?.split('@')[0] || 'Roger César',
+            email: u.email || savedLocal.email || prev.email || 'rogercsardev@gmail.com',
+            phone: meta.phone || savedLocal.phone || prev.phone || '',
+            profession: meta.profession || savedLocal.profession || prev.profession || 'Desenvolvedor de Games',
+            address: meta.address || savedLocal.address || prev.address || '',
+            city: meta.city || savedLocal.city || prev.city || '',
+            state: meta.state || savedLocal.state || prev.state || '',
+            zipCode: meta.zipCode || savedLocal.zipCode || prev.zipCode || '',
+            avatarUrl: savedLocal.avatarUrl || meta.avatar_url || prev.avatarUrl || '',
+            plan: (meta.plan || savedLocal.plan || prev.plan || 'enterprise') as any
+          };
+          try {
+            localStorage.setItem('webcad_user_profile', JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+        const params = new URLSearchParams(window.location.search);
+        const isPublicRoute = params.get('portfolio') || params.get('share') || params.get('project');
+        if (!isPublicRoute) {
+          const savedView = localStorage.getItem('webcad_current_view');
+          if (savedView && savedView !== 'landing') {
+            setCurrentView(savedView as any);
+          } else {
+            setCurrentView('dashboard');
+            localStorage.setItem('webcad_current_view', 'dashboard');
+          }
         }
       }
     });
@@ -80,13 +169,26 @@ export const App: React.FC = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_evt, session) => {
       if (session?.user) {
         const u = session.user;
-        setUserProfile((prev) => ({
-          ...prev,
-          email: u.email || prev.email,
-          fullName: u.user_metadata?.full_name || u.email?.split('@')[0] || prev.fullName,
-          avatarUrl: u.user_metadata?.avatar_url || prev.avatarUrl,
-          plan: 'enterprise'
-        }));
+        const meta = u.user_metadata || {};
+        setUserProfile((prev) => {
+          const updated = {
+            ...prev,
+            email: u.email || prev.email,
+            fullName: meta.full_name || prev.fullName || u.email?.split('@')[0] || 'Usuário WebCAD',
+            phone: meta.phone ?? prev.phone ?? '',
+            profession: meta.profession ?? prev.profession ?? 'Arquiteto / Engenheiro',
+            address: meta.address ?? prev.address ?? '',
+            city: meta.city ?? prev.city ?? '',
+            state: meta.state ?? prev.state ?? '',
+            zipCode: meta.zipCode ?? prev.zipCode ?? '',
+            avatarUrl: meta.avatar_url || prev.avatarUrl,
+            plan: (meta.plan || prev.plan || 'enterprise') as any
+          };
+          try {
+            localStorage.setItem('webcad_user_profile', JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
       }
     });
 
@@ -415,19 +517,132 @@ export const App: React.FC = () => {
     );
   }
 
+  const handleCreateProjectFromModal = (formData: NewProjectFormData) => {
+    setIsNewProjectModalOpen(false);
+    setActiveClientId(formData.clientId);
+    setActiveClientName(formData.clientName);
+    let initialData: Partial<CadProject> = {
+      projectType: formData.projectType,
+      description: formData.description,
+      clientId: formData.clientId,
+      clientName: formData.clientName
+    };
+    if (formData.startTemplate === 'zoned') {
+      const zonedLayout = generateZonedLayout([
+        { name: 'Living Room', width: 6, height: 4, zone: 'social' },
+        { name: 'Bedroom', width: 4, height: 3.5, zone: 'private' },
+        { name: 'Kitchen', width: 4, height: 3, zone: 'service' }
+      ]);
+      const converted = convertZonedLayoutToCADData(zonedLayout);
+      initialData = {
+        ...converted,
+        projectType: formData.projectType,
+        description: formData.description,
+        clientId: formData.clientId,
+        clientName: formData.clientName
+      };
+    }
+    setActiveProjectName(formData.name);
+    setActiveProjectId(null);
+    setActiveProjectType(formData.projectType);
+    setActiveProjectDescription(formData.description);
+    handleSetView('editor');
+
+    setTimeout(() => {
+      if (engineRef.current) {
+        if (formData.startTemplate === 'zoned') {
+          engineRef.current.loadProjectData(initialData);
+        } else {
+          engineRef.current.chains = [];
+          engineRef.current.chainProperties = {};
+          engineRef.current.hostedObjs = [];
+          engineRef.current.floors = [];
+          engineRef.current.items = [];
+          engineRef.current.wiresPipes = [];
+          engineRef.current.roofs = [];
+          engineRef.current.loadProjectData({
+            projectType: formData.projectType
+          });
+          engineRef.current.render();
+        }
+      }
+    }, 150);
+  };
+
+  const handleSave = async () => {
+    if (!engineRef.current) return;
+    const projectData = {
+      name: activeProjectName,
+      description: activeProjectDescription,
+      projectType: activeProjectType,
+      clientId: activeClientId,
+      clientName: activeClientName,
+      chains: engineRef.current.chains,
+      chainProperties: engineRef.current.chainProperties,
+      hostedObjs: engineRef.current.hostedObjs,
+      floors: engineRef.current.floors,
+      items: engineRef.current.items,
+      wiresPipes: engineRef.current.wiresPipes,
+      roofs: engineRef.current.roofs,
+      texts: engineRef.current.texts,
+      inPortfolio: true
+    };
+    const saved = await saveUserProjectToStorage(
+      activeProjectName,
+      projectData,
+      activeProjectId || undefined,
+      true
+    );
+    if (saved?.id) {
+      setActiveProjectId(saved.id);
+      setActiveProjectInPortfolio(true);
+    }
+    if (engineRef.current?.onAlertRequest) {
+      engineRef.current.onAlertRequest(
+        'Projeto Salvo',
+        `O projeto "${activeProjectName}" foi salvo com sucesso e atualizado no seu portfólio!`
+      );
+    }
+  };
+
+  if (currentView === 'public-viewer') {
+    return (
+      <PublicViewer
+        projectId={publicViewerProjectId || 'public'}
+        userProfile={userProfile}
+        onReturnHome={() => {
+          window.history.replaceState(null, '', window.location.pathname);
+          setPublicViewerProjectId(null);
+          handleSetView('dashboard');
+        }}
+      />
+    );
+  }
+
   if (currentView === 'dashboard') {
     return (
       <Dashboard
         userProfile={userProfile}
-        onUpdateUserProfile={(updated) => setUserProfile(updated)}
-        onOpenProject={(projData, name, id) => {
+        onUpdateUserProfile={handleUpdateUserProfile}
+        onNavigateToClients={() => handleSetView('clients')}
+        onOpenProject={(projData, name, id, projectType, description) => {
           if (name) setActiveProjectName(name);
           setActiveProjectId(id || null);
+          const finalType = projectType || (projData as any)?.projectType || 'architecture';
+          setActiveProjectType(finalType);
+          setActiveClientId((projData as any)?.clientId);
+          setActiveClientName((projData as any)?.clientName);
+          if (description !== undefined) setActiveProjectDescription(description);
+          else if ((projData as any)?.description) setActiveProjectDescription((projData as any).description);
           handleSetView('editor');
+
           if (projData && Object.keys(projData).length > 0) {
             setTimeout(() => {
               if (engineRef.current) {
-                engineRef.current.loadProjectData(projData);
+                engineRef.current.loadProjectData({
+                  ...projData,
+                  projectType: finalType
+                });
               }
             }, 150);
           } else {
@@ -439,6 +654,60 @@ export const App: React.FC = () => {
               engineRef.current.items = [];
               engineRef.current.wiresPipes = [];
               engineRef.current.roofs = [];
+              engineRef.current.loadProjectData({
+                projectType: finalType
+              });
+              engineRef.current.render();
+            }
+          }
+        }}
+        onOpenPublicViewer={(id) => {
+          setPublicViewerProjectId(id);
+          setCurrentView('public-viewer');
+        }}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (currentView === 'clients') {
+    return (
+      <ClientsPage
+        userProfile={userProfile}
+        onUpdateUserProfile={handleUpdateUserProfile}
+        onNavigateToProjects={() => handleSetView('dashboard')}
+        onOpenProject={(projData, name, id, projectType, description) => {
+          if (name) setActiveProjectName(name);
+          setActiveProjectId(id || null);
+          const finalType = projectType || (projData as any)?.projectType || 'architecture';
+          setActiveProjectType(finalType);
+          setActiveClientId((projData as any)?.clientId);
+          setActiveClientName((projData as any)?.clientName);
+          if (description !== undefined) setActiveProjectDescription(description);
+          else if ((projData as any)?.description) setActiveProjectDescription((projData as any).description);
+          handleSetView('editor');
+
+          if (projData && Object.keys(projData).length > 0) {
+            setTimeout(() => {
+              if (engineRef.current) {
+                engineRef.current.loadProjectData({
+                  ...projData,
+                  projectType: finalType
+                });
+              }
+            }, 150);
+          } else {
+            if (engineRef.current) {
+              engineRef.current.chains = [];
+              engineRef.current.chainProperties = {};
+              engineRef.current.hostedObjs = [];
+              engineRef.current.floors = [];
+              engineRef.current.items = [];
+              engineRef.current.wiresPipes = [];
+              engineRef.current.roofs = [];
+              engineRef.current.loadProjectData({
+                projectType: finalType
+              });
               engineRef.current.render();
             }
           }
@@ -475,44 +744,14 @@ export const App: React.FC = () => {
         onOpenHelp={() => setIsHelpOpen(true)}
         onOpenAi={() => setIsAiOpen(true)}
         onOpenVectorizeSketch={() => setIsVectorizeSketchOpen(true)}
+        onOpenShare={() => setIsShareOpen(true)}
+        onNewProject={() => setIsNewProjectModalOpen(true)}
+        projectType={activeProjectType}
+        clientName={activeClientName}
+        inPortfolio={activeProjectInPortfolio}
         onClear={handleClear}
         onToggleLibrary={() => setIsLibraryVisible((prev) => !prev)}
-        onSave={async () => {
-          if (engineRef.current) {
-            const projectData = {
-              chains: engineRef.current.chains,
-              chainProperties: engineRef.current.chainProperties,
-              hostedObjs: engineRef.current.hostedObjs,
-              floors: engineRef.current.floors,
-              items: engineRef.current.items,
-              wiresPipes: engineRef.current.wiresPipes,
-              roofs: engineRef.current.roofs || []
-            };
-
-            const savedRecord = await saveUserProjectToStorage(
-              activeProjectName,
-              projectData,
-              activeProjectId || undefined
-            );
-
-            if (savedRecord?.id) {
-              setActiveProjectId(savedRecord.id);
-            }
-
-            const jsonStr = JSON.stringify(projectData, null, 2);
-            const blob = new Blob([jsonStr], { type: 'application/json' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `${activeProjectName.toLowerCase().replace(/\s+/g, '_')}.json`;
-            a.click();
-
-            setActiveDialog({
-              type: 'alert',
-              title: 'Projeto Atualizado',
-              message: `As alterações no projeto "${activeProjectName}" foram salvas e atualizadas com sucesso no seu perfil!`
-            });
-          }
-        }}
+        onSave={handleSave}
         onBackToDashboard={() => handleSetView('dashboard')}
         onLogout={handleLogout}
         splitMode={splitMode}
@@ -562,6 +801,7 @@ export const App: React.FC = () => {
               tick={tick}
               splitMode={splitMode}
               onSetSplitMode={handleSetSplitMode}
+              projectType={activeProjectType}
             />
           </div>
 
@@ -616,7 +856,11 @@ export const App: React.FC = () => {
 
         {/* Library Sidebar (Right Toolbar) */}
         {isLibraryVisible && (
-          <LibrarySidebar currentTool={currentTool} onSelectTool={handleSelectTool} />
+          <LibrarySidebar
+            currentTool={currentTool}
+            onSelectTool={handleSelectTool}
+            projectType={activeProjectType}
+          />
         )}
       </div>
 
@@ -681,6 +925,34 @@ export const App: React.FC = () => {
             engineRef.current.render();
           }
         }}
+      />
+
+      {/* Share / Portfolio Modal */}
+      <ShareModal
+        isOpen={isShareOpen}
+        onClose={() => setIsShareOpen(false)}
+        projectId={activeProjectId}
+        projectName={activeProjectName}
+        inPortfolio={activeProjectInPortfolio}
+        onTogglePortfolio={async (newStatus) => {
+          setActiveProjectInPortfolio(newStatus);
+          if (activeProjectId) {
+            await toggleProjectPortfolioStatus(activeProjectId, newStatus);
+          }
+          await handleSave();
+        }}
+        onOpenPublicViewer={(id) => {
+          setIsShareOpen(false);
+          setPublicViewerProjectId(id);
+          setCurrentView('public-viewer');
+        }}
+      />
+
+      {/* Modal de Criação de Novo Projeto com 4 Categorias */}
+      <NewProjectModal
+        isOpen={isNewProjectModalOpen}
+        onClose={() => setIsNewProjectModalOpen(false)}
+        onCreateProject={handleCreateProjectFromModal}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import React from 'react';
 import { X, FileText, Download, Printer, DollarSign } from 'lucide-react';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
 import { generateBimReportData, exportBimReportToCSV } from '../engine/bimEngine';
+import { exportBimReportToPDF } from '../engine/pdfExporter';
 
 interface BimReportModalProps {
   isOpen: boolean;
@@ -86,15 +87,21 @@ export const BimReportModal: React.FC<BimReportModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={() => exportBimReportToCSV(report)}
-              className="flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-medium border border-zinc-700"
+              className="flex items-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-medium border border-zinc-700 transition-colors"
             >
               <Download className="w-4 h-4 text-cyan-400" /> Exportar CSV
             </button>
             <button
-              onClick={() => window.print()}
-              className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-zinc-950 rounded text-xs font-semibold"
+              onClick={() => exportBimReportToPDF(report, 'Projeto WebCAD')}
+              className="flex items-center gap-2 px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-zinc-950 rounded text-xs font-bold transition-colors shadow-md shadow-amber-950"
             >
-              <Printer className="w-4 h-4" /> Imprimir Relatório
+              <Download className="w-4 h-4" /> Download PDF
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="flex items-center gap-2 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-zinc-950 rounded text-xs font-semibold transition-colors"
+            >
+              <Printer className="w-4 h-4" /> Imprimir
             </button>
           </div>
         </div>

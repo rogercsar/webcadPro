@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SAOPass } from 'three/examples/jsm/postprocessing/SAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { X, Sun, Download, RefreshCw, Box, Upload, Palette, Check, Compass, Mountain } from 'lucide-react';
+import { X, Sun, Download, RefreshCw, Box, Upload, Palette, Check, Compass, Mountain, Sparkles, Sliders } from 'lucide-react';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
 import {
   build3DSceneObjects,
@@ -33,6 +37,8 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const composerRef = useRef<EffectComposer | null>(null);
+  const saoPassRef = useRef<SAOPass | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const skyRef = useRef<Sky | null>(null);
@@ -42,6 +48,9 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
   const textureInputRef = useRef<HTMLInputElement | null>(null);
 
   const [lightIntensity, setLightIntensity] = useState<number>(1.2);
+  const [exposure, setExposure] = useState<number>(1.2);
+  const [isSaoEnabled, setIsSaoEnabled] = useState<boolean>(true);
+  const [showRoofs, setShowRoofs] = useState<boolean>(true);
   const [sunElevation, setSunElevation] = useState<number>(72);
   const [sunAzimuth, setSunAzimuth] = useState<number>(90);
   const [selectedGroundTerrain, setSelectedGroundTerrain] = useState<GroundTerrainType>('earth');
@@ -51,12 +60,26 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
   const [selectedTexturePreset, setSelectedTexturePreset] = useState<string>('wood');
   const [textureRepeat, setTextureRepeat] = useState<number>(4);
 
+  // Update tone mapping exposure dynamically
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.toneMappingExposure = exposure;
+    }
+  }, [exposure]);
+
+  // Update SAOPass status dynamically
+  useEffect(() => {
+    if (saoPassRef.current) {
+      saoPassRef.current.enabled = isSaoEnabled;
+    }
+  }, [isSaoEnabled]);
+
   useEffect(() => {
     if (!isOpen || !containerRef.current || !engine) return;
 
     const container = containerRef.current;
-    const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 600;
 
     // 1. Initialize Scene & Camera
     const scene = new THREE.Scene();
@@ -66,27 +89,57 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     camera.position.set(-12, 16, 20);
 
     // 2. Initialize WebGL Renderer with PCFSoftShadowMap and ACESFilmicToneMapping
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.localClippingEnabled = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05; // Controlled exposure between 1.0 and 1.1 to prevent white blowout
+    renderer.toneMappingExposure = exposure;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // 3. Orbit Controls
+    // 3. Post-Processing EffectComposer with SAOPass (Ambient Occlusion) & OutputPass
+    let composer: EffectComposer | null = null;
+    let saoPass: SAOPass | null = null;
+    try {
+      composer = new EffectComposer(renderer);
+      const renderPass = new RenderPass(scene, camera);
+      composer.addPass(renderPass);
+
+      saoPass = new SAOPass(scene, camera);
+      saoPass.params.saoBias = 0.5;
+      saoPass.params.saoIntensity = 0.003;
+      saoPass.params.saoScale = 100;
+      saoPass.params.saoKernelRadius = 35;
+      saoPass.params.saoMinResolution = 0;
+      saoPass.params.saoBlur = true;
+      saoPass.params.saoBlurRadius = 8;
+      saoPass.params.saoBlurStdDev = 4;
+      saoPass.params.saoBlurDepthCutoff = 0.01;
+      saoPass.enabled = isSaoEnabled;
+      composer.addPass(saoPass);
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+
+      composerRef.current = composer;
+      saoPassRef.current = saoPass;
+    } catch (err) {
+      console.warn('EffectComposer or SAOPass fallback to direct WebGL render:', err);
+    }
+
+    // 4. Orbit Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
     controlsRef.current = controls;
 
-    // 4. Realistic 360° Textured Cloud Skybox Dome (HDRI Architectural Sky with Clouds)
+    // 5. Realistic 360° Textured Cloud Skybox Dome (HDRI Architectural Sky with Clouds)
     const skyGeo = new THREE.SphereGeometry(1000, 60, 40);
     const skyTex = new THREE.TextureLoader().load(generateCloudSkyTexture());
     skyTex.colorSpace = THREE.SRGBColorSpace;
@@ -100,23 +153,29 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     scene.add(skyDome);
     skyDomeRef.current = skyDome;
 
-    // 5. Directional Sun Light & Ambient Light (Balanced)
+    // 6. Directional Sun Light & Ambient Light (Balanced)
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
     scene.add(ambientLight);
+
+    // Architectural Hemisphere Bounce Light (Sky Blue + Warm Earth Reflection)
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x57534e, 0.65);
+    hemiLight.position.set(0, 50, 0);
+    scene.add(hemiLight);
 
     const dirLight = new THREE.DirectionalLight(0xfff8eb, lightIntensity);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
     dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.bias = -0.0003;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.02;
 
-    const d = 35;
+    const d = 40;
     dirLight.shadow.camera.left = -d;
     dirLight.shadow.camera.right = d;
     dirLight.shadow.camera.top = d;
     dirLight.shadow.camera.bottom = -d;
-    dirLight.shadow.camera.near = 1;
-    dirLight.shadow.camera.far = 250;
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 300;
 
     scene.add(dirLight);
     lightRef.current = dirLight;
@@ -152,7 +211,7 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
       engine.items,
       engine.wiresPipes,
       'earth',
-      engine.roofs || []
+      showRoofs ? (engine.roofs || []) : []
     );
 
     scene.add(projectRoot);
@@ -235,7 +294,11 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
       }
 
       posAttr.needsUpdate = true;
-      renderer.render(scene, camera);
+      if (composerRef.current && isSaoEnabled) {
+        composerRef.current.render();
+      } else {
+        renderer.render(scene, camera);
+      }
     };
     animate();
 
@@ -243,9 +306,14 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
       if (!containerRef.current) return;
       const w = containerRef.current.clientWidth;
       const h = containerRef.current.clientHeight;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        if (composerRef.current) {
+          composerRef.current.setSize(w, h);
+        }
+      }
     };
 
     window.addEventListener('resize', handleResize);
@@ -256,6 +324,10 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
 
       // 1. Dispose OrbitControls
       controls.dispose();
+
+      if (composerRef.current) {
+        composerRef.current.dispose();
+      }
 
       // 2. Clear Scene & Dispose Geometries, Materials, and Textures
       scene.traverse((obj) => {
@@ -274,82 +346,72 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
           }
         }
       });
-      scene.clear();
 
-      // 3. Force Immediate WebGL Context Loss & Dispose Renderer
-      try {
-        renderer.forceContextLoss();
-      } catch (e) {}
+      // 3. Dispose Renderer
       renderer.dispose();
-
-      if (renderer.domElement && renderer.domElement.parentElement) {
-        renderer.domElement.parentElement.removeChild(renderer.domElement);
-      }
-
-      rendererRef.current = null;
-      sceneRef.current = null;
-      controlsRef.current = null;
-      lightRef.current = null;
-      skyRef.current = null;
-      skyDomeRef.current = null;
     };
-  }, [isOpen, engine]);
-
-  const handleLightChange = (val: number) => {
-    setLightIntensity(val);
-    updateSolarSystem(sunElevation, sunAzimuth, val);
-  };
+  }, [isOpen]);
 
   const handleSunElevationChange = (val: number) => {
     setSunElevation(val);
-    updateSolarSystem(val, sunAzimuth, lightIntensity);
+    if (!lightRef.current || !skyDomeRef.current) return;
+    const sun = new THREE.Vector3();
+    const phi = THREE.MathUtils.degToRad(90 - val);
+    const theta = THREE.MathUtils.degToRad(sunAzimuth);
+    sun.setFromSphericalCoords(1, phi, theta);
+    lightRef.current.position.copy(sun).multiplyScalar(100);
   };
 
   const handleSunAzimuthChange = (val: number) => {
     setSunAzimuth(val);
-    updateSolarSystem(sunElevation, val, lightIntensity);
-  };
-
-  const updateSolarSystem = (elev: number, azim: number, intens: number) => {
-    if (!lightRef.current) return;
+    if (!lightRef.current || !skyDomeRef.current) return;
     const sun = new THREE.Vector3();
-    const phi = THREE.MathUtils.degToRad(90 - elev);
-    const theta = THREE.MathUtils.degToRad(azim);
+    const phi = THREE.MathUtils.degToRad(90 - sunElevation);
+    const theta = THREE.MathUtils.degToRad(val);
     sun.setFromSphericalCoords(1, phi, theta);
-
-    const light = lightRef.current;
-    light.position.copy(sun).multiplyScalar(100);
-    light.intensity = intens;
-
-    if (skyDomeRef.current) {
-      skyDomeRef.current.rotation.y = THREE.MathUtils.degToRad(azim);
-    }
+    lightRef.current.position.copy(sun).multiplyScalar(100);
+    skyDomeRef.current.rotation.y = THREE.MathUtils.degToRad(val);
   };
 
-  const handleGroundTerrainChange = (terrain: GroundTerrainType) => {
-    setSelectedGroundTerrain(terrain);
-    if (sceneRef.current) {
-      const baseGroundMesh = sceneRef.current.getObjectByName('WebCAD_Base_Ground_Terrain') as THREE.Mesh;
-      if (baseGroundMesh) {
-        const config = GROUND_TERRAIN_CONFIGS[terrain] || GROUND_TERRAIN_CONFIGS.earth;
-        const newMat = new THREE.MeshStandardMaterial({
-          color: config.color,
-          roughness: config.roughness,
-          metalness: config.metalness,
-          side: THREE.FrontSide
-        });
-        baseGroundMesh.material = newMat;
-
-        if (config.textureType) {
-          const texSrc = generateProceduralTexture(config.textureType);
-          if (texSrc) {
-            applyDynamicTexture(baseGroundMesh, texSrc, { repeatX: 24, repeatY: 24 });
-          }
-        }
-        setStatusNotice(`Terreno do piso alterado para: ${config.label}`);
-        setTimeout(() => setStatusNotice(null), 3000);
-      }
+  const handleGroundTerrainChange = (terrainType: GroundTerrainType) => {
+    setSelectedGroundTerrain(terrainType);
+    if (!sceneRef.current || !engine) return;
+    const existing = sceneRef.current.getObjectByName('WebCAD_3D_Project_Root');
+    if (existing) {
+      sceneRef.current.remove(existing);
     }
+    const projectRoot = build3DSceneObjects(
+      engine.chains,
+      engine.chainProperties,
+      engine.hostedObjs,
+      engine.floors,
+      engine.items,
+      engine.wiresPipes,
+      terrainType,
+      showRoofs ? (engine.roofs || []) : []
+    );
+    sceneRef.current.add(projectRoot);
+  };
+
+  const handleToggleRoofs = () => {
+    const nextShow = !showRoofs;
+    setShowRoofs(nextShow);
+    if (!sceneRef.current || !engine) return;
+    const existing = sceneRef.current.getObjectByName('WebCAD_3D_Project_Root');
+    if (existing) {
+      sceneRef.current.remove(existing);
+    }
+    const projectRoot = build3DSceneObjects(
+      engine.chains,
+      engine.chainProperties,
+      engine.hostedObjs,
+      engine.floors,
+      engine.items,
+      engine.wiresPipes,
+      selectedGroundTerrain,
+      nextShow ? (engine.roofs || []) : []
+    );
+    sceneRef.current.add(projectRoot);
   };
 
   const handleExportGLB = async () => {
@@ -370,7 +432,7 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
         { filename: `${cleanName}.glb` }
       );
     } catch (e) {
-      console.error('Export failed', e);
+      console.error('Export GLB failed', e);
     } finally {
       setIsExporting(false);
     }
@@ -393,12 +455,10 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
         engine.wiresPipes,
         { filename: `${cleanName}.obj` }
       );
-      setStatusNotice('Projeto exportado para .OBJ com sucesso!');
+      setStatusNotice('Exportado para .OBJ com sucesso!');
       setTimeout(() => setStatusNotice(null), 3000);
     } catch (e) {
-      console.error('OBJ Export failed', e);
-      setStatusNotice('Erro ao exportar modelo .OBJ.');
-      setTimeout(() => setStatusNotice(null), 3000);
+      console.error('Export OBJ failed', e);
     } finally {
       setIsExportingOBJ(false);
     }
@@ -409,20 +469,31 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     if (!file || !sceneRef.current) return;
     try {
       const ext = file.name.split('.').pop()?.toLowerCase();
-      setStatusNotice(`Carregando e otimizando modelo 3D (${ext?.toUpperCase()})...`);
-
+      setStatusNotice(`Carregando modelo 3D (${ext?.toUpperCase()})...`);
       let res;
       if (ext === 'obj') {
         res = await loadExternalOBJModel(file, sceneRef.current);
       } else {
         res = await loadExternalGLTFModel(file, sceneRef.current);
       }
-
-      setStatusNotice(`Modelo "${file.name}" (${res.size.width}m x ${res.size.depth}m x ${res.size.height}m) importado com sucesso!`);
+      setStatusNotice(`Modelo "${file.name}" (${res.size.width}m x ${res.size.depth}m) importado!`);
       setTimeout(() => setStatusNotice(null), 4000);
     } catch (err: any) {
-      console.error('Erro ao importar modelo 3D:', err);
       setStatusNotice('Erro ao carregar modelo 3D.');
+      setTimeout(() => setStatusNotice(null), 4000);
+    }
+  };
+
+  const handleCustomTextureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !sceneRef.current) return;
+    try {
+      setStatusNotice(`Aplicando textura "${file.name}"...`);
+      await applyDynamicTexture(sceneRef.current, file, { repeatX: textureRepeat, repeatY: textureRepeat });
+      setStatusNotice(`Textura "${file.name}" aplicada aos objetos 3D!`);
+      setTimeout(() => setStatusNotice(null), 4000);
+    } catch (err) {
+      setStatusNotice('Erro ao carregar textura customizada.');
       setTimeout(() => setStatusNotice(null), 4000);
     }
   };
@@ -432,36 +503,19 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
     try {
       setSelectedTexturePreset(preset);
       const dataUrl = generateProceduralTexture(preset);
-      await applyDynamicTexture(sceneRef.current, dataUrl, {
-        repeatX: textureRepeat,
-        repeatY: textureRepeat
-      });
-      setStatusNotice(`Textura "${preset.toUpperCase()}" aplicada nos objetos 3D (${textureRepeat}x${textureRepeat})!`);
-      setTimeout(() => setStatusNotice(null), 4000);
+      await applyDynamicTexture(sceneRef.current, dataUrl, { repeatX: textureRepeat, repeatY: textureRepeat });
+      setStatusNotice(`Textura "${preset.toUpperCase()}" aplicada!`);
+      setTimeout(() => setStatusNotice(null), 3000);
     } catch (err) {
-      console.error('Erro ao aplicar textura:', err);
-    }
-  };
-
-  const handleCustomTextureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !sceneRef.current) return;
-    try {
-      await applyDynamicTexture(sceneRef.current, file, {
-        repeatX: textureRepeat,
-        repeatY: textureRepeat
-      });
-      setStatusNotice(`Textura customizada "${file.name}" aplicada em 3D!`);
-      setTimeout(() => setStatusNotice(null), 4000);
-    } catch (err) {
-      console.error('Erro ao carregar textura customizada:', err);
+      setStatusNotice('Erro ao aplicar textura.');
+      setTimeout(() => setStatusNotice(null), 3000);
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-zinc-950 flex flex-col">
+    <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950/95 backdrop-blur-md animate-fadeIn select-none">
       <input
         type="file"
         ref={gltfInputRef}
@@ -480,7 +534,7 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
       <div className="h-12 bg-zinc-900 border-b border-zinc-800 px-4 flex items-center justify-between text-xs text-zinc-200 z-10 overflow-x-auto">
         <div className="flex items-center gap-2 font-semibold flex-shrink-0">
           <Box className="w-5 h-5 text-emerald-400" />
-          <span className="hidden sm:inline">Visualizador 3D & Engine BIM GLB</span>
+          <span className="hidden sm:inline">Visualizador 3D Fotorrealista</span>
         </div>
 
         {statusNotice && (
@@ -491,6 +545,48 @@ export const ThreeViewerModal: React.FC<ThreeViewerModalProps> = ({
         )}
 
         <div className="flex items-center gap-2 flex-shrink-0">
+          {/* SSAO Toggle */}
+          <button
+            onClick={() => setIsSaoEnabled((prev) => !prev)}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+              isSaoEnabled
+                ? 'bg-cyan-950 text-cyan-300 border-cyan-700 shadow-sm'
+                : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+            }`}
+            title="Ativar/Desativar Oclusão Ambiental (SSAO / SAO) para Sombras de Contato Realistas"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+            <span>SSAO {isSaoEnabled ? 'On' : 'Off'}</span>
+          </button>
+
+          {/* Roofs Visibility Toggle */}
+          <button
+            onClick={handleToggleRoofs}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+              showRoofs
+                ? 'bg-amber-950 text-amber-300 border-amber-800 shadow-sm'
+                : 'bg-zinc-950 text-zinc-500 border-zinc-800 hover:text-zinc-300'
+            }`}
+            title="Exibir ou Ocultar Telhados na Visualização 3D"
+          >
+            <span>🏠</span>
+            <span>Telhado {showRoofs ? 'On' : 'Off'}</span>
+          </button>
+
+          {/* Exposure Slider */}
+          <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Exposição Cinematográfica (Tone Mapping)">
+            <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+            <input
+              type="range"
+              min="0.6"
+              max="2.0"
+              step="0.05"
+              value={exposure}
+              onChange={(e) => setExposure(parseFloat(e.target.value))}
+              className="w-16 accent-cyan-400 cursor-pointer"
+            />
+          </div>
+
           <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 px-2 py-1 rounded" title="Elevação Solar / Hora do Dia (5° a 85°)">
             <Sun className="w-3.5 h-3.5 text-amber-400" />
             <span className="text-[10px] text-zinc-400 font-mono">{sunElevation}°</span>

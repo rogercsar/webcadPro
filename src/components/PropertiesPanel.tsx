@@ -328,6 +328,60 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   />
                 </div>
 
+                {/* 3D Dimensions & Pool Depth Controls */}
+                <div className="bg-zinc-950/80 p-2.5 rounded border border-zinc-800 flex flex-col gap-2">
+                  <span className="text-[10px] text-cyan-400 font-semibold uppercase tracking-wider flex items-center gap-1">
+                    <Box className="w-3 h-3" /> Dimensões do Objeto (m)
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[9px] text-zinc-400 font-medium">Largura (m)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="50"
+                        value={targetBim.width || (selectedItem.type === 'POOL_INGROUND_TILE' ? 4.0 : selectedItem.type === 'POOL_RAISED_FIBER' ? 2.6 : 2.0)}
+                        onChange={(e) =>
+                          onUpdateBim?.({ ...targetBim, width: parseFloat(e.target.value) || 4.0 })
+                        }
+                        className="bg-zinc-900 border border-zinc-700 rounded px-2 py-0.5 text-zinc-200 font-mono text-[11px] w-full"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] text-zinc-400 font-medium">Comprimento (m)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="100"
+                        value={targetBim.depth || (selectedItem.type === 'POOL_INGROUND_TILE' ? 8.0 : selectedItem.type === 'POOL_RAISED_FIBER' ? 5.0 : 2.0)}
+                        onChange={(e) =>
+                          onUpdateBim?.({ ...targetBim, depth: parseFloat(e.target.value) || 8.0 })
+                        }
+                        className="bg-zinc-900 border border-zinc-700 rounded px-2 py-0.5 text-zinc-200 font-mono text-[11px] w-full"
+                      />
+                    </div>
+                  </div>
+
+                  {(selectedItem.type.startsWith('POOL') || selectedItem.type === 'RIVER_STREAM') && (
+                    <div>
+                      <label className="text-[9px] text-cyan-300 font-medium">Profundidade da Água (m)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.3"
+                        max="10"
+                        value={targetBim.poolDepth || (selectedItem.type === 'POOL_INGROUND_TILE' ? 1.5 : 1.2)}
+                        onChange={(e) =>
+                          onUpdateBim?.({ ...targetBim, poolDepth: parseFloat(e.target.value) || 1.5 })
+                        }
+                        className="bg-zinc-900 border border-cyan-800 rounded px-2 py-0.5 text-cyan-200 font-mono text-[11px] w-full"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] text-zinc-400 flex items-center gap-1 font-medium">
                     <DollarSign className="w-3 h-3 text-emerald-400" /> Custo Unitário (R$)

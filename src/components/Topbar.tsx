@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Box,
+  Plus,
   Sparkles,
   User,
   LogOut,
@@ -15,6 +16,7 @@ import {
   Undo,
   Redo,
   ChevronRight,
+  ChevronDown,
   Move,
   Grid,
   Home,
@@ -33,10 +35,14 @@ import {
   FileText,
   Activity,
   ShieldAlert,
-  Upload
+  Upload,
+  Share2,
+  Globe,
+  Users
 } from 'lucide-react';
-import { ToolType } from '../lib/types';
+import { ToolType, ProjectType } from '../lib/types';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
+import { exportProjectToPDF } from '../engine/pdfExporter';
 
 export interface TopbarProps {
   projectName: string;
@@ -53,6 +59,11 @@ export interface TopbarProps {
   onOpenHelp: () => void;
   onOpenAi: () => void;
   onOpenVectorizeSketch?: () => void;
+  onOpenShare?: () => void;
+  onNewProject?: () => void;
+  projectType?: ProjectType;
+  clientName?: string;
+  inPortfolio?: boolean;
   onClear: () => void;
   onToggleLibrary?: () => void;
   onSave?: () => void;
@@ -81,6 +92,11 @@ export const Topbar: React.FC<TopbarProps> = ({
   onOpenHelp,
   onOpenAi,
   onOpenVectorizeSketch,
+  onOpenShare,
+  onNewProject,
+  projectType = 'architecture',
+  clientName,
+  inPortfolio,
   onClear,
   onToggleLibrary,
   onSave,
@@ -97,6 +113,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   const [tempName, setTempName] = useState(projectName);
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [isAlignSubmenuOpen, setIsAlignSubmenuOpen] = useState(false);
+  const [isRoofMenuOpen, setIsRoofMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleDashboard = onOpenDashboard || onBackToDashboard;
@@ -115,18 +132,19 @@ export const Topbar: React.FC<TopbarProps> = ({
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      if (!target.closest('.topbar-container')) {
+      if (!target.closest('.topbar-container') && !target.closest('.roof-dropdown-container')) {
         setActiveMenu(null);
         setIsAlignSubmenuOpen(false);
+        setIsRoofMenuOpen(false);
       }
     };
-    if (activeMenu) {
+    if (activeMenu || isRoofMenuOpen) {
       document.addEventListener('mousedown', handleOutsideClick);
     }
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
     };
-  }, [activeMenu]);
+  }, [activeMenu, isRoofMenuOpen]);
 
   const handleFinishRename = () => {
     setIsEditingName(false);
@@ -170,6 +188,20 @@ export const Topbar: React.FC<TopbarProps> = ({
         '0 interferências detectadas entre instalações MEP (elétrica/hidráulica) e alvenarias.'
       );
     }
+    setActiveMenu(null);
+  };
+
+  const handleExportPDF = () => {
+    if (!engine) return;
+    const data = {
+      chains: engine.chains,
+      chainProperties: engine.chainProperties,
+      hostedObjs: engine.hostedObjs,
+      floors: engine.floors,
+      items: engine.items,
+      wiresPipes: engine.wiresPipes
+    };
+    exportProjectToPDF(data, projectName);
     setActiveMenu(null);
   };
 
@@ -221,6 +253,31 @@ export const Topbar: React.FC<TopbarProps> = ({
           </button>
         )}
 
+        {(() => {
+          const badges: Record<ProjectType, { label: string; color: string }> = {
+            games: { label: 'Games', color: 'bg-purple-950/90 text-purple-300 border-purple-800' },
+            engineering: { label: 'Engenharia', color: 'bg-cyan-950/90 text-cyan-300 border-cyan-800' },
+            interior_design: { label: 'Interiores', color: 'bg-amber-950/90 text-amber-300 border-amber-800' },
+            architecture: { label: 'Arquitetura', color: 'bg-emerald-950/90 text-emerald-300 border-emerald-800' }
+          };
+          const b = badges[projectType] || badges.architecture;
+          return (
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono uppercase font-semibold border hidden md:inline-flex items-center gap-1 ${b.color}`}>
+              {b.label}
+            </span>
+          );
+        })()}
+
+        {clientName && (
+          <span
+            className="text-[9px] px-1.5 py-0.5 rounded font-mono font-medium bg-cyan-950/70 text-cyan-300 border border-cyan-800/80 hidden lg:inline-flex items-center gap-1"
+            title={`Cliente: ${clientName}`}
+          >
+            <Users className="w-2.5 h-2.5 text-cyan-400" />
+            <span className="truncate max-w-[100px]">{clientName}</span>
+          </span>
+        )}
+
         <div className="h-4 w-px bg-zinc-800 mx-0.5" />
 
         {/* Quick History Actions */}
@@ -247,6 +304,11 @@ export const Topbar: React.FC<TopbarProps> = ({
             </button>
             {activeMenu === 'arquivo' && (
               <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                {onNewProject && (
+                  <button onClick={() => { onNewProject(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-cyan-600/20 text-cyan-300 flex items-center gap-2 font-medium">
+                    <Plus className="w-3.5 h-3.5 text-cyan-400" /> Novo Projeto...
+                  </button>
+                )}
                 <button onClick={() => { onSave?.(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
                   <Save className="w-3.5 h-3.5 text-cyan-400" /> Salvar
                 </button>
@@ -261,9 +323,17 @@ export const Topbar: React.FC<TopbarProps> = ({
                 <button onClick={() => { onExportGLB(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-emerald-600/30 text-emerald-300 flex items-center gap-2 font-medium">
                   <Box className="w-3.5 h-3.5 text-emerald-400" /> Exportar 3D (GLB)
                 </button>
+                <button onClick={handleExportPDF} className="w-full text-left px-3 py-1.5 hover:bg-amber-600/30 text-amber-300 flex items-center gap-2 font-medium">
+                  <Download className="w-3.5 h-3.5 text-amber-400" /> Exportar PDF
+                </button>
                 <button onClick={() => { window.print(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
                   <Printer className="w-3.5 h-3.5 text-zinc-400" /> Imprimir
                 </button>
+                {onOpenShare && (
+                  <button onClick={() => { onOpenShare(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-cyan-600/30 text-cyan-300 flex items-center gap-2 font-medium">
+                    <Share2 className="w-3.5 h-3.5 text-cyan-400" /> Portfólio & Link Público
+                  </button>
+                )}
                 <div className="h-px bg-zinc-800 my-1" />
                 <button onClick={() => { onClear(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-red-600/20 text-red-400 flex items-center gap-2 font-medium">
                   <Trash2 className="w-3.5 h-3.5" /> Limpar Projeto
@@ -419,15 +489,114 @@ export const Topbar: React.FC<TopbarProps> = ({
           >
             <Grid className="w-3.5 h-3.5" />
           </button>
-          <button
-            onClick={() => onSelectTool('ROOF')}
-            className={`p-1 rounded transition-colors ${
-              currentTool === 'ROOF' ? 'bg-amber-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
-            }`}
-            title="Criar Cobertura / Telhado"
-          >
-            <Home className="w-3.5 h-3.5" />
-          </button>
+          {/* Roof Tool with Dropdown Models */}
+          <div className="relative roof-dropdown-container">
+            <button
+              onClick={() => setIsRoofMenuOpen((prev) => !prev)}
+              className={`p-1 rounded transition-colors flex items-center gap-0.5 cursor-pointer ${
+                currentTool.startsWith('ROOF') ? 'bg-amber-600 text-white shadow-sm' : 'hover:bg-zinc-800 text-zinc-400'
+              }`}
+              title="Modelos de Telhado & Cobertura (Clique para opções)"
+            >
+              <Home className="w-3.5 h-3.5 text-amber-300" />
+              <ChevronDown className="w-2.5 h-2.5 opacity-70" />
+            </button>
+
+            {isRoofMenuOpen && (
+              <div className="absolute top-full left-0 mt-1 w-64 glass-dropdown rounded-lg shadow-2xl py-1.5 z-50 text-xs border border-zinc-700/60 backdrop-blur-md bg-zinc-900/95">
+                <div className="px-3 py-1 text-[10px] font-bold text-amber-400 uppercase tracking-wider border-b border-zinc-800 flex items-center justify-between">
+                  <span>Modelos de Telhado</span>
+                  <span className="text-zinc-500 font-normal">Desenho 2D/3D</span>
+                </div>
+                <button
+                  onClick={() => {
+                    onSelectTool('ROOF_CAIXOTE');
+                    setIsRoofMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-amber-950/40 hover:text-amber-300 text-zinc-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="font-semibold">🏢 Telhado Caixote (Platibanda)</span>
+                  <span className="text-[10px] text-zinc-400">Moderno</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onSelectTool('ROOF_HIPPED');
+                    setIsRoofMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-amber-950/40 hover:text-amber-300 text-zinc-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="font-semibold">🏠 Telhado 4 Águas (Colonial)</span>
+                  <span className="text-[10px] text-zinc-400">4 Slopes</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onSelectTool('ROOF_GABLE');
+                    setIsRoofMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-amber-950/40 hover:text-amber-300 text-zinc-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="font-semibold">🏠 Telhado 2 Águas (Gable)</span>
+                  <span className="text-[10px] text-zinc-400">2 Slopes</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onSelectTool('ROOF_SHED');
+                    setIsRoofMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-amber-950/40 hover:text-amber-300 text-zinc-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="font-semibold">🏠 Telhado 1 Água (Meia-Água)</span>
+                  <span className="text-[10px] text-zinc-400">1 Slope</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onSelectTool('ROOF_GLASS');
+                    setIsRoofMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-cyan-950/40 hover:text-cyan-300 text-zinc-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="font-semibold">🪟 Cobertura de Vidro</span>
+                  <span className="text-[10px] text-cyan-400">Pergolado</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onSelectTool('ROOF_MANSARD');
+                    setIsRoofMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-purple-950/40 hover:text-purple-300 text-zinc-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="font-semibold">🏛️ Telhado Mansarda</span>
+                  <span className="text-[10px] text-zinc-400">Clássico</span>
+                </button>
+
+                {engine && (
+                  <>
+                    <div className="h-px bg-zinc-800 my-1" />
+                    <button
+                      onClick={() => {
+                        engine.addRoofOverBuilding('CAIXOTE');
+                        setIsRoofMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-1.5 bg-amber-950/20 hover:bg-amber-950/60 text-amber-300 font-semibold flex items-center gap-1.5 cursor-pointer text-[11px]"
+                    >
+                      <Sparkles className="w-3 h-3 text-amber-400" />
+                      <span>Cobrir Planta com Telhado Caixote</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        engine.addRoofOverBuilding('HIPPED');
+                        setIsRoofMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300 flex items-center gap-1.5 cursor-pointer text-[11px]"
+                    >
+                      <Sparkles className="w-3 h-3 text-zinc-400" />
+                      <span>Cobrir Planta com Telhado Colonial</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           <button
             onClick={() => onSelectTool('TEXT')}
             className={`p-1 rounded transition-colors ${
