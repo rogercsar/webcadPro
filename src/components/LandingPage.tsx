@@ -336,10 +336,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Hero Section */}
         <header className="flex flex-col items-center text-center mt-8 mb-20 max-w-4xl mx-auto">
           {/* Release Highlights Pill */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-800/80 text-cyan-300 text-xs font-semibold mb-6 shadow-md">
+          {/*<div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-800/80 text-cyan-300 text-xs font-semibold mb-6 shadow-md">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" style={{ animationDuration: '4s' }} />
             <span>Novo: Render 3D ACES Filmic + SSAO, Telhados Automáticos & Módulo de Clientes CRM</span>
-          </div>
+          </div>*/}
 
           <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-tight mb-6">
             Projetos 2D & 3D Fotorrealistas <br />
