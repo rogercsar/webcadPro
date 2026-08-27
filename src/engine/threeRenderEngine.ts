@@ -1296,6 +1296,204 @@ export function buildFurnitureMesh(
     sunLoungeGroup.add(canopy);
 
     group.add(sunLoungeGroup);
+  } else if (item.type === 'GATE_SWING_SINGLE') {
+    // Single-Leaf Swing Gate (1.2m) – Ornamental Steel Grill + Stone Pillar
+    const gW = item.bimData?.width || 1.2;
+    const gH = 1.8;
+    const barCount = Math.max(4, Math.round(gW / 0.12));
+
+    // Left stone pillar
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.25, gH + 0.4, 0.25), mats.ceramic);
+    pillar.position.set(-gW / 2 - 0.13, (gH + 0.4) / 2, 0);
+    pillar.castShadow = true;
+    pillar.receiveShadow = true;
+    group.add(pillar);
+
+    // Top & bottom steel frame rails
+    [gH, 0.05].forEach((yp) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.06, 0.04), mats.chrome);
+      rail.position.set(0, yp, 0);
+      rail.castShadow = true;
+      group.add(rail);
+    });
+
+    // Vertical bars with spear tips
+    for (let b = 0; b < barCount; b++) {
+      const bx = -gW / 2 + (b + 0.5) * (gW / barCount);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, gH - 0.1, 8), mats.chrome);
+      bar.position.set(bx, gH / 2, 0);
+      bar.castShadow = true;
+      group.add(bar);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.13, 8), mats.chrome);
+      tip.position.set(bx, gH + 0.06, 0);
+      group.add(tip);
+    }
+
+    // Hinge cylinder & handle
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.15, 12), mats.chrome);
+    hinge.position.set(-gW / 2, gH * 0.7, 0);
+    group.add(hinge);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.06), mats.chrome);
+    handle.position.set(gW / 2 - 0.06, gH * 0.5, 0);
+    group.add(handle);
+
+  } else if (item.type === 'GATE_SWING_DOUBLE') {
+    // Double-Leaf Swing Gate (2.4m) – Two ornamental steel leaves + two pillars
+    const gW = item.bimData?.width || 2.4;
+    const leafW = gW / 2;
+    const gH = 1.8;
+    const barCount = Math.max(3, Math.round(leafW / 0.12));
+
+    // Two stone pillars with caps
+    [-gW / 2 - 0.14, gW / 2 + 0.14].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, gH + 0.5, 0.28), mats.ceramic);
+      pillar.position.set(px, (gH + 0.5) / 2, 0);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      group.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), mats.ceramic);
+      cap.position.set(px, gH + 0.5 + 0.05, 0);
+      group.add(cap);
+    });
+
+    // Two steel leaves, mirror each other around center
+    [-1, 1].forEach((side) => {
+      const cx = side * leafW / 2;
+      [gH, 0.05].forEach((yp) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.06, 0.04), mats.chrome);
+        rail.position.set(cx, yp, 0);
+        rail.castShadow = true;
+        group.add(rail);
+      });
+      for (let b = 0; b < barCount; b++) {
+        const bx = cx - leafW / 2 + (b + 0.5) * (leafW / barCount);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, gH - 0.1, 8), mats.chrome);
+        bar.position.set(bx, gH / 2, 0);
+        group.add(bar);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.13, 8), mats.chrome);
+        tip.position.set(bx, gH + 0.06, 0);
+        group.add(tip);
+      }
+    });
+
+    // Center dual handles
+    [-0.08, 0.08].forEach((hx) => {
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.06), mats.chrome);
+      h.position.set(hx, gH * 0.5, 0);
+      group.add(h);
+    });
+
+  } else if (item.type === 'GATE_SLIDING_LARGE') {
+    // Sliding Gate (3.0m) – Heavy steel lattice panel on bottom track rail
+    const gW = item.bimData?.width || 3.0;
+    const gH = 1.9;
+    const barCount = Math.max(10, Math.round(gW / 0.14));
+
+    // Stone pillar (fixed side)
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.3, gH + 0.5, 0.3), mats.ceramic);
+    pillar.position.set(-gW / 2 - 0.15, (gH + 0.5) / 2, 0);
+    pillar.castShadow = true;
+    pillar.receiveShadow = true;
+    group.add(pillar);
+
+    // Motor box on pillar top
+    const motorBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.28), mats.woodDark);
+    motorBox.position.set(-gW / 2 - 0.15, gH + 0.5 + 0.11, 0);
+    motorBox.castShadow = true;
+    group.add(motorBox);
+
+    // Track rail
+    const track = new THREE.Mesh(new THREE.BoxGeometry(gW * 1.8, 0.04, 0.06), mats.chrome);
+    track.position.set(gW * 0.4, 0.02, 0);
+    group.add(track);
+
+    // Gate panel top + bottom frame rails
+    [gH, 0.05].forEach((yp) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.07, 0.05), mats.chrome);
+      rail.position.set(0, yp, 0);
+      group.add(rail);
+    });
+
+    // Horizontal cross-members
+    for (let r = 1; r <= 4; r++) {
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.04, 0.04), mats.chrome);
+      cross.position.set(0, r * (gH / 5), 0);
+      group.add(cross);
+    }
+
+    // Vertical bars
+    for (let b = 0; b < barCount; b++) {
+      const bx = -gW / 2 + (b + 0.5) * (gW / barCount);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, gH, 8), mats.chrome);
+      bar.position.set(bx, gH / 2, 0);
+      group.add(bar);
+    }
+
+    // Roller wheel at bottom of gate panel
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 12), mats.chrome);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(-gW / 2 + 0.2, 0.06, 0);
+    group.add(wheel);
+
+  } else if (item.type === 'GATE_AUTOMATIC_LARGE') {
+    // Automatic Gate (4.0m) – Two motorized aluminum slatted leaves + concrete pillars
+    const gW = item.bimData?.width || 4.0;
+    const leafW = gW / 2;
+    const gH = 2.1;
+    const slatCount = 6;
+    const slatHeight = gH / slatCount;
+
+    // Two reinforced concrete pillars
+    [-gW / 2 - 0.22, gW / 2 + 0.22].forEach((px, pi) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.36, gH + 0.8, 0.36), mats.ceramic);
+      pillar.position.set(px, (gH + 0.8) / 2, 0);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      group.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.46), mats.ceramic);
+      cap.position.set(px, gH + 0.8 + 0.06, 0);
+      group.add(cap);
+      // Intercom keypad on right pillar
+      if (pi === 1) {
+        const keypad = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.21, 0.06), mats.woodDark);
+        keypad.position.set(px - 0.16, gH * 0.55, 0.2);
+        group.add(keypad);
+      }
+    });
+
+    // Two aluminum slatted panel leaves
+    [-1, 1].forEach((side) => {
+      const cx = side * leafW / 2;
+      for (let r = 0; r < slatCount; r++) {
+        const slat = new THREE.Mesh(
+          new THREE.BoxGeometry(leafW - 0.08, slatHeight - 0.04, 0.06),
+          new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 })
+        );
+        slat.position.set(cx, (r + 0.5) * slatHeight, 0);
+        slat.castShadow = true;
+        group.add(slat);
+      }
+      // Frame verticals
+      [cx - leafW / 2 + 0.04, cx + leafW / 2 - 0.04].forEach((fx) => {
+        const fv = new THREE.Mesh(new THREE.BoxGeometry(0.07, gH, 0.07), mats.chrome);
+        fv.position.set(fx, gH / 2, 0);
+        group.add(fv);
+      });
+      // Motor arm
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 10), mats.chrome);
+      arm.rotation.x = Math.PI / 2;
+      arm.position.set(cx, gH + 0.06, 0.3);
+      group.add(arm);
+    });
+
+    // LED status bar on top
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.05, 0.05), mats.chrome);
+    ledBar.position.set(0, gH + 0.025, 0);
+    group.add(ledBar);
+    const gateLight = new THREE.PointLight(0x00e5ff, 0.5, 3.5);
+    gateLight.position.set(0, gH + 0.2, 0.2);
+    group.add(gateLight);
+
   } else {
     // Generic fallback furniture box
     const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
@@ -1678,7 +1876,19 @@ export function build3DSceneObjects(
         // Wall segment with hosted openings (doors, windows)
         let currT = segStartT;
         segHosts.forEach((host) => {
-          const hostW = host.type === 'DOOR' ? 0.9 : host.type === 'WINDOW' ? 1.2 : 0.0;
+          let hostW = 0.9;
+          if (host.type === 'DOOR') hostW = 0.9;
+          else if (host.type === 'WINDOW') hostW = 1.2;
+          else if (host.type === 'WINDOW_DOUBLE') hostW = 1.5;
+          else if (host.type === 'WINDOW_LARGE') hostW = 2.0;
+          else if (host.type === 'ARCH') hostW = 1.2;
+          else if (host.type === 'GATE_SWING_SINGLE') hostW = host.width || host.bimData?.width || 1.2;
+          else if (host.type === 'GATE_SWING_DOUBLE') hostW = host.width || host.bimData?.width || 2.4;
+          else if (host.type === 'GATE_SLIDING_LARGE') hostW = host.width || host.bimData?.width || 3.0;
+          else if (host.type === 'GATE_AUTOMATIC_LARGE') hostW = host.width || host.bimData?.width || 4.0;
+          else if (host.type === 'OUTLET') hostW = 0.0;
+          else hostW = host.width || 1.0;
+
           const tW = chordLen > 0 ? hostW / chordLen : 0.1;
           const tStart = Math.max(segStartT, host.t - tW / 2);
           const tEnd = Math.min(segEndT, host.t + tW / 2);
@@ -1693,13 +1903,24 @@ export function build3DSceneObjects(
           }
 
           // Wall section at opening (header wall above, sill wall below for window)
-          const headH = host.type === 'DOOR' ? 2.1 : host.type === 'WINDOW' ? 2.1 : 0;
+          let headH = 2.1;
+          if (host.type === 'DOOR') headH = 2.1;
+          else if (host.type === 'WINDOW' || host.type === 'WINDOW_DOUBLE') headH = 2.1;
+          else if (host.type === 'WINDOW_LARGE') headH = 2.0;
+          else if (host.type === 'ARCH') headH = 2.3;
+          else if (host.type === 'GATE_SWING_SINGLE') headH = host.height || 2.1;
+          else if (host.type === 'GATE_SWING_DOUBLE') headH = host.height || 2.1;
+          else if (host.type === 'GATE_SLIDING_LARGE') headH = host.height || 2.2;
+          else if (host.type === 'GATE_AUTOMATIC_LARGE') headH = host.height || 2.4;
+          else headH = host.height || 2.1;
+
           if (headH < height) {
             const headMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, headH, height, wallMat);
             if (headMesh) rootGroup.add(headMesh);
           }
-          if (host.type === 'WINDOW') {
-            const sillMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, 0, 1.0, wallMat);
+          if (host.type === 'WINDOW' || host.type === 'WINDOW_DOUBLE' || host.type === 'WINDOW_LARGE') {
+            const sillH = host.type === 'WINDOW_LARGE' ? 0.2 : 0.9;
+            const sillMesh = createWallRibbonMesh(p1, p2, arcCtrl, thick, tStart, tEnd, 0, sillH, wallMat);
             if (sillMesh) rootGroup.add(sillMesh);
 
             const sillBaseboard = createWallRibbonMesh(p1, p2, arcCtrl, thick + 0.024, tStart, tEnd, 0, 0.10, mats.baseboard);
@@ -1836,7 +2057,11 @@ export function build3DSceneObjects(
         x: hx,
         y: hy,
         rotation: wallAngle * (180 / Math.PI),
-        bimData: host.bimData
+        bimData: {
+          width: host.width,
+          height: host.height,
+          ...(host.bimData || {})
+        }
       };
       hostMesh = buildFurnitureMesh(hostItem, mats);
     }

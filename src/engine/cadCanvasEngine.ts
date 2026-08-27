@@ -1160,8 +1160,75 @@ export class CadCanvasEngine {
         this.saveStateToHistory();
       }
     }
-    // 9. HOSTED OBJECTS (DOOR, WINDOW, WINDOW_DOUBLE, WINDOW_LARGE, ARCH, OUTLET) WITH TRUE WALL SNAPPING & CUTOUTS
-    else if (['DOOR', 'WINDOW', 'WINDOW_DOUBLE', 'WINDOW_LARGE', 'ARCH', 'OUTLET'].includes(this.state.currentTool)) {
+    // 8b. TERRAIN DRAWING TOOLS (Calçada, Grama, Asfalto, Concreto, Cerâmica, Madeira)
+    else if (this.state.currentTool.startsWith('TERRAIN_')) {
+      if (this.currentDrawingPoints.length === 0) {
+        this.currentDrawingPoints.push(worldP);
+      } else {
+        const startP = this.currentDrawingPoints[0];
+        const tool = this.state.currentTool;
+        const floorTypeMap: Record<string, FloorType> = {
+          'TERRAIN_GRASS': 'GRASS',
+          'TERRAIN_EARTH': 'CONCRETE',
+          'TERRAIN_CONCRETE': 'CONCRETE',
+          'TERRAIN_ASPHALT': 'CONCRETE',
+          'TERRAIN_TILES': 'TILE',
+          'TERRAIN_WOOD': 'WOOD'
+        };
+        const labelMap: Record<string, string> = {
+          'TERRAIN_GRASS': 'Terreno: Grama / Jardim',
+          'TERRAIN_EARTH': 'Terreno: Terra / Solo',
+          'TERRAIN_CONCRETE': 'Calçada / Cimento',
+          'TERRAIN_ASPHALT': 'Rua / Asfalto',
+          'TERRAIN_TILES': 'Piso Cerâmico Externo',
+          'TERRAIN_WOOD': 'Deck de Madeira'
+        };
+        const costMap: Record<string, number> = {
+          'TERRAIN_GRASS': 45,
+          'TERRAIN_EARTH': 20,
+          'TERRAIN_CONCRETE': 85,
+          'TERRAIN_ASPHALT': 120,
+          'TERRAIN_TILES': 130,
+          'TERRAIN_WOOD': 180
+        };
+        const floorType: FloorType = floorTypeMap[tool] || 'CONCRETE';
+        this.floors.push({
+          id: `terrain-${Date.now()}`,
+          x1: Math.min(startP.x, worldP.x),
+          y1: Math.max(startP.y, worldP.y),
+          x2: Math.max(startP.x, worldP.x),
+          y2: Math.min(startP.y, worldP.y),
+          type: floorType,
+          label: labelMap[tool] || tool,
+          layerId: 'layer-mobiliario',
+          bimData: {
+            bimType: 'IfcSlab',
+            terrainType: tool,
+            material: labelMap[tool] || tool,
+            cost: costMap[tool] || 80
+          }
+        });
+        this.currentDrawingPoints = [];
+        this.saveStateToHistory();
+        this.notifyStateChange();
+        this.render();
+      }
+    }
+    // 9. HOSTED OBJECTS (DOOR, WINDOW, WINDOW_DOUBLE, WINDOW_LARGE, ARCH, OUTLET, GATES) WITH TRUE WALL SNAPPING & CUTOUTS
+    else if (
+      [
+        'DOOR',
+        'WINDOW',
+        'WINDOW_DOUBLE',
+        'WINDOW_LARGE',
+        'ARCH',
+        'OUTLET',
+        'GATE_SWING_SINGLE',
+        'GATE_SWING_DOUBLE',
+        'GATE_SLIDING_LARGE',
+        'GATE_AUTOMATIC_LARGE'
+      ].includes(this.state.currentTool)
+    ) {
       const hostedType = this.state.currentTool as HostedObject['type'];
 
       let minWallDist = Infinity;
@@ -1170,6 +1237,7 @@ export class CadCanvasEngine {
       let nearestT = 0.5;
       let projX = worldP.x;
       let projY = worldP.y;
+      let wallAngleDeg = 0;
 
       for (let cIdx = 0; cIdx < this.chains.length; cIdx++) {
         const chain = this.chains[cIdx];
@@ -1181,7 +1249,7 @@ export class CadCanvasEngine {
           const len2 = dx * dx + dy * dy;
           if (len2 === 0) continue;
           let t = ((worldP.x - p1.x) * dx + (worldP.y - p1.y) * dy) / len2;
-          t = Math.max(0.1, Math.min(0.9, t));
+          t = Math.max(0.05, Math.min(0.95, t));
           const px = p1.x + t * dx;
           const py = p1.y + t * dy;
           const dist = Math.hypot(worldP.x - px, worldP.y - py);
@@ -1192,19 +1260,37 @@ export class CadCanvasEngine {
             nearestT = t;
             projX = px;
             projY = py;
+            wallAngleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
           }
         }
       }
 
-      const wWidth =
-        hostedType === 'DOOR'
-          ? 0.9
-          : hostedType === 'WINDOW_LARGE'
-          ? 2.0
-          : hostedType === 'WINDOW_DOUBLE'
-          ? 1.5
-          : 1.2;
-      const wHeight = hostedType === 'DOOR' ? 2.1 : hostedType === 'WINDOW_LARGE' ? 1.8 : 1.2;
+      let wWidth = 1.2;
+      let wHeight = 2.1;
+      let defaultCost = 350;
+      let defaultMaterial = 'Alumínio / Aço';
+
+      if (hostedType === 'DOOR') {
+        wWidth = 0.9; wHeight = 2.1; defaultCost = 450; defaultMaterial = 'Madeira Maciça';
+      } else if (hostedType === 'WINDOW_LARGE') {
+        wWidth = 2.0; wHeight = 1.8; defaultCost = 650; defaultMaterial = 'Vidro Temperado';
+      } else if (hostedType === 'WINDOW_DOUBLE') {
+        wWidth = 1.5; wHeight = 1.2; defaultCost = 520; defaultMaterial = 'Vidro / Alumínio';
+      } else if (hostedType === 'WINDOW') {
+        wWidth = 1.2; wHeight = 1.2; defaultCost = 350; defaultMaterial = 'Vidro / Alumínio';
+      } else if (hostedType === 'ARCH') {
+        wWidth = 1.2; wHeight = 2.2; defaultCost = 200; defaultMaterial = 'Abertura Vão Livre';
+      } else if (hostedType === 'OUTLET') {
+        wWidth = 0.2; wHeight = 0.3; defaultCost = 60; defaultMaterial = 'Ponto Elétrico';
+      } else if (hostedType === 'GATE_SWING_SINGLE') {
+        wWidth = 1.2; wHeight = 2.1; defaultCost = 1800; defaultMaterial = 'Aço Galvanizado / Gradil';
+      } else if (hostedType === 'GATE_SWING_DOUBLE') {
+        wWidth = 2.4; wHeight = 2.1; defaultCost = 3200; defaultMaterial = 'Aço Galvanizado Duplo';
+      } else if (hostedType === 'GATE_SLIDING_LARGE') {
+        wWidth = 3.0; wHeight = 2.2; defaultCost = 4500; defaultMaterial = 'Aço / Ferro Laminado Correr';
+      } else if (hostedType === 'GATE_AUTOMATIC_LARGE') {
+        wWidth = 4.0; wHeight = 2.4; defaultCost = 7500; defaultMaterial = 'Aço Cortena / Motor Automático';
+      }
 
       const newHost: HostedObject = {
         id: `hosted-${Date.now()}`,
@@ -1216,22 +1302,22 @@ export class CadCanvasEngine {
         height: wHeight,
         x: projX,
         y: projY,
+        rotation: wallAngleDeg,
         bimData: {
-          bimType:
-            hostedType === 'DOOR'
-              ? 'IfcDoor'
-              : hostedType.includes('WINDOW')
-              ? 'IfcWindow'
-              : hostedType === 'ARCH'
-              ? 'IfcOpeningElement'
-              : 'IfcDiscreteAccessory',
-          cost: hostedType === 'DOOR' ? 450 : hostedType === 'WINDOW_LARGE' ? 650 : hostedType === 'WINDOW_DOUBLE' ? 520 : 350
+          bimType: hostedType.startsWith('GATE_') ? 'IfcDoor' : hostedType === 'DOOR' ? 'IfcDoor' : hostedType.includes('WINDOW') ? 'IfcWindow' : hostedType === 'ARCH' ? 'IfcOpeningElement' : 'IfcDiscreteAccessory',
+          itemType: hostedType,
+          material: defaultMaterial,
+          width: wWidth,
+          height: wHeight,
+          cost: defaultCost
         }
       };
 
       this.hostedObjs.push(newHost);
       this.state.selectedHostedIndex = this.hostedObjs.length - 1;
       this.saveStateToHistory();
+      this.notifyStateChange();
+      this.render();
     }
     // 10. WIRE & PIPE MEP DRAWING
     else if (this.state.currentTool === 'WIRE' || this.state.currentTool === 'PIPE') {
@@ -2024,6 +2110,124 @@ export class CadCanvasEngine {
         ctx.fill();
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
+      } else if (host.type === 'GATE_SWING_SINGLE') {
+        // Single swing gate symbol on wall
+        const gw = (host.width || 1.2) * this.state.zoom;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-gw / 2, -8, gw, 16);
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-gw / 2, -3, gw, 6);
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#d97706';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-gw / 2, -3, gw, 6);
+
+        // Swing arc
+        ctx.beginPath();
+        ctx.arc(-gw / 2, 0, gw, -Math.PI / 2, 0);
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Pillars on sides
+        ctx.fillStyle = '#71717a';
+        ctx.fillRect(-gw / 2 - 4, -8, 8, 16);
+        ctx.fillRect(gw / 2 - 4, -8, 8, 16);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Portão ${(host.width || 1.2).toFixed(1)}m`, 0, -12);
+      } else if (host.type === 'GATE_SWING_DOUBLE') {
+        const gw = (host.width || 2.4) * this.state.zoom;
+        const halfW = gw / 2;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-halfW, -8, gw, 16);
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-halfW, -3, halfW, 6);
+        ctx.fillRect(0, -3, halfW, 6);
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#d97706';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-halfW, -3, halfW, 6);
+        ctx.strokeRect(0, -3, halfW, 6);
+
+        ctx.beginPath();
+        ctx.arc(-halfW, 0, halfW, -Math.PI / 2, 0);
+        ctx.strokeStyle = isSelected ? '#06b6d4' : '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(halfW, 0, halfW, -Math.PI, -Math.PI / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#71717a';
+        ctx.fillRect(-halfW - 5, -8, 10, 16);
+        ctx.fillRect(halfW - 5, -8, 10, 16);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Portão Duplo ${(host.width || 2.4).toFixed(1)}m`, 0, -14);
+      } else if (host.type === 'GATE_SLIDING_LARGE') {
+        const gw = (host.width || 3.0) * this.state.zoom;
+        const halfW = gw / 2;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-halfW, -8, gw, 16);
+
+        ctx.strokeStyle = '#a1a1aa';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(-halfW - 15, 0);
+        ctx.lineTo(halfW + 15, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = isSelected ? 'rgba(6, 182, 212, 0.6)' : 'rgba(113, 113, 122, 0.7)';
+        ctx.fillRect(-halfW, -4, halfW * 1.1, 8);
+        ctx.strokeStyle = isSelected ? '#22d3ee' : '#e4e4e7';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-halfW, -4, halfW * 1.1, 8);
+
+        ctx.fillStyle = '#71717a';
+        ctx.fillRect(-halfW - 6, -9, 12, 18);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(-halfW - 5, -13, 10, 4);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Portão Deslizante ${(host.width || 3.0).toFixed(1)}m`, 0, -16);
+      } else if (host.type === 'GATE_AUTOMATIC_LARGE') {
+        const gw = (host.width || 4.0) * this.state.zoom;
+        const halfW = gw / 2;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-halfW, -10, gw, 20);
+
+        ctx.fillStyle = isSelected ? 'rgba(6, 182, 212, 0.5)' : 'rgba(14, 165, 233, 0.4)';
+        ctx.fillRect(-halfW, -5, halfW, 10);
+        ctx.fillRect(0, -5, halfW, 10);
+        ctx.strokeStyle = isSelected ? '#22d3ee' : '#0284c7';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(-halfW, -5, halfW, 10);
+        ctx.strokeRect(0, -5, halfW, 10);
+
+        ctx.fillStyle = '#52525b';
+        ctx.fillRect(-halfW - 8, -10, 16, 20);
+        ctx.fillRect(halfW - 8, -10, 16, 20);
+
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(-6, -12, 12, 4);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Portão Automático ${(host.width || 4.0).toFixed(1)}m`, 0, -18);
       }
 
       if (isSelected) {
@@ -2388,10 +2592,6 @@ export class CadCanvasEngine {
         ctx.fillStyle = 'rgba(180, 83, 9, 0.85)';
         ctx.fillRect(-ow / 3 - 6, -oh / 2 + 10, 12, oh - 35);
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('🏖️ Mar, Praia & Píer', 0, 3);
       } else {
         ctx.fillStyle = isSelected ? '#06b6d4' : '#3f3f46';
         ctx.fillRect(-15, -15, 30, 30);

@@ -274,16 +274,74 @@ export interface SavedUserProject {
 /**
  * Calculates project area and room count from CAD JSON data
  */
-function calculateProjectStats(cadData: any): { area: number; roomsCount: number } {
+export function calculateProjectStats(cadData: any): { area: number; roomsCount: number } {
   let area = 0;
   let roomsCount = 0;
 
+  // 1. Calculate from floor polygons (rooms, decks, paved areas)
   if (Array.isArray(cadData?.floors) && cadData.floors.length > 0) {
     roomsCount = cadData.floors.length;
-    area = cadData.floors.reduce((acc: number, f: any) => acc + (f.area || 0), 0);
-  } else if (Array.isArray(cadData?.chains)) {
-    roomsCount = cadData.chains.length;
-    area = cadData.chains.length * 15;
+    area = cadData.floors.reduce((acc: number, f: any) => {
+      if (typeof f.area === 'number' && f.area > 0) {
+        return acc + f.area;
+      }
+      if (f.x1 !== undefined && f.x2 !== undefined && f.y1 !== undefined && f.y2 !== undefined) {
+        return acc + Math.abs((f.x2 - f.x1) * (f.y2 - f.y1));
+      }
+      if (Array.isArray(f.points) && f.points.length >= 3) {
+        let pArea = 0;
+        for (let i = 0; i < f.points.length; i++) {
+          const j = (i + 1) % f.points.length;
+          pArea += f.points[i].x * f.points[j].y;
+          pArea -= f.points[j].x * f.points[i].y;
+        }
+        return acc + Math.abs(pArea) / 2;
+      }
+      return acc;
+    }, 0);
+  }
+
+  // 2. If no floors or area is 0, compute from wall chains (closed rooms or overall boundary)
+  if (area === 0 && Array.isArray(cadData?.chains) && cadData.chains.length > 0) {
+    let closedChainArea = 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let validPtsCount = 0;
+
+    cadData.chains.forEach((chain: any) => {
+      if (Array.isArray(chain) && chain.length >= 3) {
+        const first = chain[0];
+        const last = chain[chain.length - 1];
+        const isClosed = Math.hypot(first.x - last.x, first.y - last.y) < 0.5 || chain.length >= 4;
+
+        if (isClosed) {
+          let cArea = 0;
+          for (let i = 0; i < chain.length; i++) {
+            const j = (i + 1) % chain.length;
+            cArea += chain[i].x * chain[j].y;
+            cArea -= chain[j].x * chain[i].y;
+          }
+          closedChainArea += Math.abs(cArea) / 2;
+        }
+
+        chain.forEach((p: any) => {
+          if (p && typeof p.x === 'number' && typeof p.y === 'number') {
+            minX = Math.min(minX, p.x);
+            maxX = Math.max(maxX, p.x);
+            minY = Math.min(minY, p.y);
+            maxY = Math.max(maxY, p.y);
+            validPtsCount++;
+          }
+        });
+      }
+    });
+
+    if (closedChainArea > 0) {
+      area = closedChainArea;
+      if (roomsCount === 0) roomsCount = cadData.chains.length;
+    } else if (validPtsCount > 2 && maxX > minX && maxY > minY) {
+      area = (maxX - minX) * (maxY - minY);
+      if (roomsCount === 0) roomsCount = 1;
+    }
   }
 
   return {
@@ -357,22 +415,22 @@ export async function saveUserProjectToStorage(
   // 2. Save/Sync to Supabase user_projects table if authenticated
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) {
-      const payload: any = {
-        id: projectRecord.id,
-        user_id: session.user.id,
-        name: projectRecord.name,
-        area: projectRecord.area,
-        rooms_count: projectRecord.roomsCount,
-        data: cadData,
-        in_portfolio: projectRecord.inPortfolio ?? false,
-        updated_at: now.toISOString()
-      };
-      const { error } = await supabase.from('user_projects').upsert(payload);
-      if (error && error.message?.includes('in_portfolio')) {
-        delete payload.in_portfolio;
-        await supabase.from('user_projects').upsert(payload);
-      }
+    const payload: any = {
+      id: projectRecord.id,
+      name: projectRecord.name,
+      area: projectRecord.area,
+      rooms_count: projectRecord.roomsCount,
+      data: cadData,
+      in_portfolio: projectRecord.inPortfolio ?? false,
+      updated_at: now.toISOString()
+    };
+    if (session?.user?.id) {
+      payload.user_id = session.user.id;
+    }
+    const { error } = await supabase.from('user_projects').upsert(payload, { onConflict: 'id' });
+    if (error && error.message?.includes('in_portfolio')) {
+      delete payload.in_portfolio;
+      await supabase.from('user_projects').upsert(payload, { onConflict: 'id' });
     }
   } catch (err) {
     console.warn('Supabase user_projects save notice:', err);
@@ -421,19 +479,13 @@ export async function toggleProjectPortfolioStatus(
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user && updatedProj) {
-        const projectData = { ...((updatedProj as SavedUserProject).data || {}), inPortfolio };
+        const proj = updatedProj as SavedUserProject;
+        // Only update in_portfolio flag — do NOT mix it into the CAD data object
         await supabase
           .from('user_projects')
-          .upsert({
-            id: (updatedProj as SavedUserProject).id,
-            user_id: session.user.id,
-            name: (updatedProj as SavedUserProject).name,
-            area: (updatedProj as SavedUserProject).area,
-            rooms_count: (updatedProj as SavedUserProject).roomsCount,
-            data: projectData,
-            in_portfolio: inPortfolio,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'id' });
+          .update({ in_portfolio: inPortfolio, updated_at: new Date().toISOString() })
+          .eq('id', proj.id)
+          .eq('user_id', session.user.id);
       }
     } catch (e) {
       console.warn('Error syncing toggle to Supabase:', e);
@@ -502,21 +554,27 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
     const { data, error } = await query.order('updated_at', { ascending: false });
 
     if (!error && data && data.length > 0) {
-      cloudProjects = data.map((d: any) => ({
-        id: d.id,
-        name: d.name,
-        updatedAt: new Date(d.updated_at).toLocaleDateString('pt-BR', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        }),
-        area: d.area || 0,
-        roomsCount: d.rooms_count || 0,
-        data: typeof d.data === 'string' ? JSON.parse(d.data) : (d.data || {}),
-        inPortfolio: d.in_portfolio ?? true
-      }));
+      cloudProjects = data.map((d: any) => {
+        const rawData = typeof d.data === 'string' ? JSON.parse(d.data) : (d.data || {});
+        const stats = calculateProjectStats(rawData);
+        const area = (typeof d.area === 'number' && d.area > 0) ? d.area : stats.area;
+        const roomsCount = (typeof d.rooms_count === 'number' && d.rooms_count > 0) ? d.rooms_count : stats.roomsCount;
+        return {
+          id: d.id,
+          name: d.name,
+          updatedAt: new Date(d.updated_at).toLocaleDateString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          area,
+          roomsCount,
+          data: rawData,
+          inPortfolio: d.in_portfolio ?? false
+        };
+      });
     }
   } catch (err) {
     console.warn('Supabase fetch projects notice:', err);
@@ -528,19 +586,28 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
     const saved = localStorage.getItem('webcad_user_projects');
     if (saved) {
       const parsed: SavedUserProject[] = JSON.parse(saved);
-      localProjects = parsed.filter((p) =>
-        p.id !== 'proj_residencial_01' &&
-        p.id !== 'proj_sobrado_3d' &&
-        p.name !== 'Projeto Residencial 01' &&
-        p.name !== 'Sobrado Moderno 3D'
-      );
+      localProjects = parsed
+        .filter((p) =>
+          p.id !== 'proj_residencial_01' &&
+          p.id !== 'proj_sobrado_3d' &&
+          p.name !== 'Projeto Residencial 01' &&
+          p.name !== 'Sobrado Moderno 3D'
+        )
+        .map((lp) => {
+          const stats = calculateProjectStats(lp.data || {});
+          return {
+            ...lp,
+            area: (typeof lp.area === 'number' && lp.area > 0) ? lp.area : stats.area,
+            roomsCount: (typeof lp.roomsCount === 'number' && lp.roomsCount > 0) ? lp.roomsCount : stats.roomsCount
+          };
+        });
       if (localProjects.length !== parsed.length) {
         localStorage.setItem('webcad_user_projects', JSON.stringify(localProjects));
       }
     }
   } catch (err) {}
 
-  // Sync local projects to Supabase if logged in
+  // Sync local projects to Supabase if logged in (preserving real inPortfolio status)
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (session?.user && localProjects.length > 0) {
@@ -552,19 +619,20 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
           area: lp.area,
           rooms_count: lp.roomsCount,
           data: lp.data || {},
-          in_portfolio: lp.inPortfolio ?? true,
+          in_portfolio: lp.inPortfolio ?? false,
           updated_at: new Date().toISOString()
         }, { onConflict: 'id' });
       }
     }
   } catch (e) {}
 
-  // Merge cloud & local projects (deduplicate strictly by ID first, then by name)
+  // Merge cloud & local projects (deduplicate strictly by ID, cloud has priority)
   const map = new Map<string, SavedUserProject>();
 
   cloudProjects.forEach((p) => {
     if (p.id !== 'proj_residencial_01' && p.id !== 'proj_sobrado_3d' && p.name !== 'Projeto Residencial 01' && p.name !== 'Sobrado Moderno 3D') {
-      map.set(p.id, { ...p, inPortfolio: true });
+      // Cloud data has accurate inPortfolio from database
+      map.set(p.id, p);
     }
   });
 
@@ -574,15 +642,18 @@ export async function getUserProjectsFromStorage(): Promise<SavedUserProject[]> 
         (k) => k === lp.id || map.get(k)?.name === lp.name
       );
       if (existingKey) {
+        // Cloud record exists: use cloud's inPortfolio (authoritative), merge other local fields
         const existing = map.get(existingKey)!;
         map.set(existingKey, {
           ...existing,
           ...lp,
-          name: lp.name || existing.name,
-          inPortfolio: true
+          name: existing.name || lp.name,
+          // Cloud inPortfolio is authoritative — don't override from local
+          inPortfolio: existing.inPortfolio
         });
       } else {
-        map.set(lp.id, { ...lp, inPortfolio: true });
+        // Only in local, use local inPortfolio
+        map.set(lp.id, lp);
       }
     }
   });
@@ -599,6 +670,8 @@ export async function deleteUserProjectFromStorage(id: string): Promise<void> {
     const { data: { session } } = await supabase.auth.getSession();
     if (session?.user) {
       await supabase.from('user_projects').delete().eq('id', id).eq('user_id', session.user.id);
+    } else {
+      await supabase.from('user_projects').delete().eq('id', id);
     }
   } catch (e) {}
 
@@ -607,7 +680,7 @@ export async function deleteUserProjectFromStorage(id: string): Promise<void> {
     const saved = localStorage.getItem('webcad_user_projects');
     if (saved) {
       const projects: SavedUserProject[] = JSON.parse(saved);
-      const updated = projects.filter((p) => p.id !== id);
+      const updated = projects.filter((p) => p.id !== id && p.name !== id);
       localStorage.setItem('webcad_user_projects', JSON.stringify(updated));
     }
   } catch (e) {}
@@ -779,11 +852,9 @@ export async function getPublicProfileAndProjectsBySlug(slug: string): Promise<{
         plan: profData.plan || 'enterprise'
       };
 
-      let projQuery = supabase.from('user_projects').select('*');
+      let projQuery = supabase.from('user_projects').select('*').eq('in_portfolio', true);
       if (profData.id) {
-        projQuery = projQuery.or(`user_id.eq.${profData.id},in_portfolio.eq.true`);
-      } else {
-        projQuery = projQuery.eq('in_portfolio', true);
+        projQuery = projQuery.eq('user_id', profData.id);
       }
 
       const { data: projData } = await projQuery.order('updated_at', { ascending: false });
@@ -793,6 +864,7 @@ export async function getPublicProfileAndProjectsBySlug(slug: string): Promise<{
           .filter((d: any) => d.id !== 'proj_residencial_01' && d.id !== 'proj_sobrado_3d' && d.name !== 'Projeto Residencial 01' && d.name !== 'Sobrado Moderno 3D')
           .map((d: any) => {
             const rawData = typeof d.data === 'string' ? JSON.parse(d.data) : (d.data || {});
+            const stats = calculateProjectStats(rawData);
             return {
               id: d.id,
               name: d.name,
@@ -801,8 +873,8 @@ export async function getPublicProfileAndProjectsBySlug(slug: string): Promise<{
                 month: '2-digit',
                 year: 'numeric'
               }),
-              area: d.area ?? 0,
-              roomsCount: d.rooms_count ?? 0,
+              area: (typeof d.area === 'number' && d.area > 0) ? d.area : stats.area,
+              roomsCount: (typeof d.rooms_count === 'number' && d.rooms_count > 0) ? d.rooms_count : stats.roomsCount,
               data: rawData,
               inPortfolio: true
             };
@@ -857,9 +929,11 @@ export async function getPublicProfileAndProjectsBySlug(slug: string): Promise<{
 
   try {
     const local = await getUserProjectsFromStorage();
+    // Only include local projects where inPortfolio is explicitly true
+    const activeLocal = local.filter((lp) => lp.inPortfolio === true);
     const projMap = new Map<string, SavedUserProject>();
     publicProjects.forEach((p) => projMap.set(p.id, p));
-    local.forEach((lp) => {
+    activeLocal.forEach((lp) => {
       const existing = projMap.get(lp.id) || Array.from(projMap.values()).find((p) => p.name === lp.name);
       if (existing) {
         projMap.set(existing.id, {

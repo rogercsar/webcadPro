@@ -585,22 +585,21 @@ export const App: React.FC = () => {
       wiresPipes: engineRef.current.wiresPipes,
       roofs: engineRef.current.roofs,
       texts: engineRef.current.texts,
-      inPortfolio: true
+      inPortfolio: activeProjectInPortfolio
     };
     const saved = await saveUserProjectToStorage(
       activeProjectName,
       projectData,
       activeProjectId || undefined,
-      true
+      activeProjectInPortfolio
     );
     if (saved?.id) {
       setActiveProjectId(saved.id);
-      setActiveProjectInPortfolio(true);
     }
     if (engineRef.current?.onAlertRequest) {
       engineRef.current.onAlertRequest(
         'Projeto Salvo',
-        `O projeto "${activeProjectName}" foi salvo com sucesso e atualizado no seu portfólio!`
+        `O projeto "${activeProjectName}" foi salvo com sucesso!`
       );
     }
   };
@@ -632,6 +631,7 @@ export const App: React.FC = () => {
           setActiveProjectType(finalType);
           setActiveClientId((projData as any)?.clientId);
           setActiveClientName((projData as any)?.clientName);
+          setActiveProjectInPortfolio((projData as any)?.inPortfolio ?? (projData as any)?.data?.inPortfolio ?? false);
           if (description !== undefined) setActiveProjectDescription(description);
           else if ((projData as any)?.description) setActiveProjectDescription((projData as any).description);
           handleSetView('editor');

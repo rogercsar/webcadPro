@@ -145,6 +145,17 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
         ]
       },
       {
+        id: 'portoes',
+        title: 'Portões & Grades',
+        icon: DoorClosed,
+        items: [
+          { id: 'GATE_SWING_SINGLE', label: 'Portão de Abrir Simples (1.2m)', icon: DoorClosed, color: 'text-amber-400' },
+          { id: 'GATE_SWING_DOUBLE', label: 'Portão de Abrir Duplo (2.4m)', icon: DoorOpen, color: 'text-amber-500' },
+          { id: 'GATE_SLIDING_LARGE', label: 'Portão Deslizante (3.0m)', icon: Columns, color: 'text-zinc-300' },
+          { id: 'GATE_AUTOMATIC_LARGE', label: 'Portão Automático (4.0m)', icon: Columns, color: 'text-cyan-400' }
+        ]
+      },
+      {
         id: 'agua_piscinas',
         title: 'Água, Piscinas & Lazer',
         icon: Droplets,

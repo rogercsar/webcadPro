@@ -63,6 +63,10 @@ export type ToolType =
   | 'ENEMY_SPAWN'
   | 'CHECKPOINT'
   | 'TRIGGER_BOX'
+  | 'GATE_SWING_SINGLE'
+  | 'GATE_SWING_DOUBLE'
+  | 'GATE_SLIDING_LARGE'
+  | 'GATE_AUTOMATIC_LARGE'
   | (string & {});
 
 export type RoomZone = 'social' | 'private' | 'service';
@@ -120,7 +124,18 @@ export type WallChain = Point2D[];
 
 export interface HostedObject {
   id: string;
-  type: 'DOOR' | 'WINDOW' | 'WINDOW_DOUBLE' | 'WINDOW_LARGE' | 'ARCH' | 'OUTLET';
+  type:
+    | 'DOOR'
+    | 'WINDOW'
+    | 'WINDOW_DOUBLE'
+    | 'WINDOW_LARGE'
+    | 'ARCH'
+    | 'OUTLET'
+    | 'GATE_SWING_SINGLE'
+    | 'GATE_SWING_DOUBLE'
+    | 'GATE_SLIDING_LARGE'
+    | 'GATE_AUTOMATIC_LARGE'
+    | (string & {});
   chainIdx: number;
   segmentIdx: number;
   t: number; // 0..1 along wall segment
