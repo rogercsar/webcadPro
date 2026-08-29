@@ -722,12 +722,13 @@ export async function saveUserProfileToDatabase(profile: UserProfileData): Promi
     }
   }
 
+  // Save to localStorage under both keys
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    const profileKey = session?.user?.id
-      ? `webcad_user_profile_${session.user.id}`
-      : 'webcad_user_profile';
-    localStorage.setItem(profileKey, JSON.stringify(profile));
+    if (session?.user?.id) {
+      localStorage.setItem(`webcad_user_profile_${session.user.id}`, JSON.stringify(profile));
+    }
+    localStorage.setItem('webcad_user_profile', JSON.stringify(profile));
   } catch (e) {}
 
   try {
@@ -767,6 +768,92 @@ export async function saveUserProfileToDatabase(profile: UserProfileData): Promi
       }).catch(() => {});
     }
   } catch (e) {}
+}
+
+/**
+ * Loads user profile from Supabase user_profiles table, auth session metadata, and localStorage
+ */
+export async function getUserProfileFromDatabase(): Promise<UserProfileData> {
+  const defaultProfile: UserProfileData = {
+    fullName: 'Roger César',
+    email: 'rogercsardev@gmail.com',
+    phone: '65992693812',
+    profession: 'Desenvolvedor de Games',
+    address: 'R. Onze, 70',
+    city: 'Cuiabá',
+    state: 'MT',
+    zipCode: '78051-420',
+    plan: 'enterprise',
+    avatarUrl: ''
+  };
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+    const email = session?.user?.email || '';
+
+    // 1. Try reading from Supabase user_profiles table if authenticated
+    let dbProfile: any = null;
+    if (userId) {
+      try {
+        const { data, error } = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle();
+        if (!error && data) {
+          dbProfile = data;
+        }
+      } catch (e) {}
+    }
+
+    // 2. Try reading from localStorage (both user-scoped and global keys)
+    let localSaved: Partial<UserProfileData> = {};
+    const keysToTry = userId ? [`webcad_user_profile_${userId}`, 'webcad_user_profile'] : ['webcad_user_profile'];
+    for (const key of keysToTry) {
+      try {
+        const val = localStorage.getItem(key);
+        if (val) {
+          const parsed = JSON.parse(val);
+          if (parsed && typeof parsed === 'object') {
+            localSaved = { ...localSaved, ...parsed };
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 3. Auth user_metadata
+    const meta = session?.user?.user_metadata || {};
+
+    const rawFullName = dbProfile?.full_name || localSaved.fullName || meta.full_name;
+    const finalFullName = (rawFullName && rawFullName !== email?.split('@')[0])
+      ? rawFullName
+      : (rawFullName || defaultProfile.fullName);
+
+    const profile: UserProfileData = {
+      fullName: finalFullName,
+      email: dbProfile?.email || email || localSaved.email || defaultProfile.email,
+      phone: dbProfile?.phone || localSaved.phone || meta.phone || defaultProfile.phone,
+      profession: dbProfile?.profession || localSaved.profession || meta.profession || defaultProfile.profession,
+      address: dbProfile?.address || localSaved.address || meta.address || defaultProfile.address,
+      city: dbProfile?.city || localSaved.city || meta.city || defaultProfile.city,
+      state: dbProfile?.state || localSaved.state || meta.state || defaultProfile.state,
+      zipCode: dbProfile?.zip_code || localSaved.zipCode || meta.zipCode || defaultProfile.zipCode,
+      avatarUrl: dbProfile?.avatar_url || localSaved.avatarUrl || meta.avatar_url || '',
+      plan: (dbProfile?.plan || localSaved.plan || meta.plan || defaultProfile.plan) as any
+    };
+
+    // Cache to localStorage
+    if (userId) {
+      localStorage.setItem(`webcad_user_profile_${userId}`, JSON.stringify(profile));
+    }
+    localStorage.setItem('webcad_user_profile', JSON.stringify(profile));
+
+    return profile;
+  } catch (err) {
+    console.warn('Error in getUserProfileFromDatabase:', err);
+    return defaultProfile;
+  }
 }
 
 function isUuid(str: string): boolean {

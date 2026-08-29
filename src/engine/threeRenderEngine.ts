@@ -699,15 +699,105 @@ export function buildFurnitureMesh(
     const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.84, 0.01), mats.ceramicDark);
     tvScreen.position.set(0, 1.1, 0.02);
     group.add(tvScreen);
-  } else if (item.type === 'LAMP') {
-    // Ceiling Lamp Base
-    const lampGeo = new THREE.SphereGeometry(0.12, 16, 16);
-    const lampMesh = new THREE.Mesh(lampGeo, mats.ceramic);
-    lampMesh.position.set(0, WALL_H - 0.1, 0);
+  } else if (item.type === 'SOCKET' || item.type === 'OUTLET') {
+    // Espelho de Tomada 4x2 ABNT com Chanfro e Placas de Conexão (Não é um caixote grande!)
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.05 });
+    const socketHoleMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+    // Placa 4x2 (0.08m de largura x 0.12m de altura x 0.012m de espessura)
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.012), plateMat);
+    plate.position.set(0, 0.35, 0); // Padrão Tomada Baixa (35cm do piso)
+    plate.castShadow = true;
+    group.add(plate);
+
+    // Módulos de Tomada (2 tomadas ABNT de 3 pinos)
+    [-0.025, 0.025].forEach((offsetY) => {
+      const socketModule = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.006, 16), socketHoleMat);
+      socketModule.rotateX(Math.PI / 2);
+      socketModule.position.set(0, 0.35 + offsetY, 0.007);
+      group.add(socketModule);
+
+      // Pinos condutores
+      [-0.004, 0, 0.004].forEach((px, pIdx) => {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 0.004, 8), mats.chrome);
+        pin.rotateX(Math.PI / 2);
+        pin.position.set(px, 0.35 + offsetY + (pIdx === 1 ? -0.003 : 0.002), 0.009);
+        group.add(pin);
+      });
+    });
+  } else if (item.type === 'SWITCH') {
+    // Interruptor 4x2 ABNT (Altura 1.10m do piso)
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.05 });
+    const switchRockerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.1 });
+
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.012), plateMat);
+    plate.position.set(0, 1.10, 0);
+    plate.castShadow = true;
+    group.add(plate);
+
+    // Tecla Gangue Basculante do Interruptor
+    const rocker = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.045, 0.008), switchRockerMat);
+    rocker.position.set(0, 1.10, 0.008);
+    rocker.rotation.x = 0.08; // Ângulo de acionamento
+    group.add(rocker);
+  } else if (item.type === 'VALVE') {
+    // Registro de Pressão / Gaveta Hidráulico Cromado (1.0m do piso)
+    const valveGroup = new THREE.Group();
+    valveGroup.position.set(0, 1.0, 0);
+
+    const pipeStub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.08, 16), mats.chrome);
+    pipeStub.rotateX(Math.PI / 2);
+    valveGroup.add(pipeStub);
+
+    const canopla = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.01, 24), mats.chrome);
+    canopla.rotateX(Math.PI / 2);
+    canopla.position.set(0, 0, 0.01);
+    valveGroup.add(canopla);
+
+    // Volante Estrela / Alavanca do Registro
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 6), mats.chrome);
+    knob.rotateX(Math.PI / 2);
+    knob.position.set(0, 0, 0.04);
+    valveGroup.add(knob);
+
+    group.add(valveGroup);
+  } else if (item.type === 'TAP') {
+    // Torneira de Parede / Bancada Cromada
+    const tapGroup = new THREE.Group();
+    tapGroup.position.set(0, 0.95, 0);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 16), mats.chrome);
+    base.position.set(0, 0.02, 0);
+    tapGroup.add(base);
+
+    // Bica Curva
+    const spoutH = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 16), mats.chrome);
+    spoutH.position.set(0, 0.12, 0);
+    tapGroup.add(spoutH);
+
+    const spoutV = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 16), mats.chrome);
+    spoutV.rotateX(Math.PI / 2);
+    spoutV.position.set(0, 0.20, 0.07);
+    tapGroup.add(spoutV);
+
+    const aerator = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 16), mats.chrome);
+    aerator.position.set(0, 0.18, 0.14);
+    tapGroup.add(aerator);
+
+    group.add(tapGroup);
+  } else if (item.type === 'LAMP' || item.type === 'LIGHT') {
+    // Plafom / Spot de Teto Embutido
+    const lampGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 24);
+    const lampMesh = new THREE.Mesh(lampGeo, mats.chrome);
+    lampMesh.position.set(0, WALL_H - 0.01, 0);
     group.add(lampMesh);
 
-    const light = new THREE.PointLight(0xfffaed, 1.0, 6);
-    light.position.set(0, WALL_H - 0.2, 0);
+    const diffuser = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.005, 24), new THREE.MeshBasicMaterial({ color: 0xfffaed }));
+    diffuser.position.set(0, WALL_H - 0.015, 0);
+    group.add(diffuser);
+
+    const light = new THREE.PointLight(0xfffaed, 1.2, 7);
+    light.position.set(0, WALL_H - 0.15, 0);
     group.add(light);
   } else if (item.type === 'CAR_SEDAN') {
     const carMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.3, metalness: 0.7 });

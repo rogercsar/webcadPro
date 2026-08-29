@@ -31,7 +31,8 @@ import {
   SavedUserProject,
   toggleProjectPortfolioStatus,
   saveUserProjectToStorage,
-  getClientsFromStorage
+  getClientsFromStorage,
+  getUserProfileFromDatabase
 } from '../lib/storage';
 import { exportProjectToGLB } from '../engine/glbExporter';
 import { exportProjectToOBJ } from '../engine/objExporter';
@@ -112,6 +113,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [shareModalProject, setShareModalProject] = useState<SavedUserProject | null>(null);
 
   const refreshData = () => {
+    getUserProfileFromDatabase().then((p) => {
+      if (p) setLocalProfile(p);
+    });
     getUserProjectsFromStorage().then((list) => {
       setProjects(list);
     });

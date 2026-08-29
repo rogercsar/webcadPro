@@ -406,3 +406,176 @@ export function exportBimReportToPDF(
   const filename = options.filename || `relatorio_bim_${sanitizeName}.pdf`;
   doc.save(filename);
 }
+
+/**
+ * Plots an exact 1:1 Architectural Sheet Layout to PDF (ABNT standard)
+ */
+export function plotSheetToPDF(
+  sheet: any,
+  cadData: {
+    chains?: any[];
+    chainProperties?: Record<number, { height: number; thickness: number }>;
+    hostedObjs?: any[];
+    floors?: any[];
+    items?: any[];
+    lines?: any[];
+    polylines?: any[];
+    circles?: any[];
+    arcs?: any[];
+    hatches?: any[];
+    dimensions?: any[];
+    annotations?: any[];
+  }
+): void {
+  const paperFormat = (sheet.size || 'A1').toLowerCase();
+  const orientation = (sheet.orientation || 'LANDSCAPE').toLowerCase() === 'portrait' ? 'portrait' : 'landscape';
+
+  const doc = new jsPDF({
+    orientation,
+    unit: 'mm',
+    format: paperFormat
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const m = sheet.margins || { top: 10, bottom: 10, left: 25, right: 10 };
+
+  // 1. Technical Margin Border (ABNT: 25mm left, 10mm others)
+  doc.setDrawColor(15, 23, 42); // Black / Dark slate
+  doc.setLineWidth(0.6);
+  doc.rect(m.left, m.top, pageWidth - m.left - m.right, pageHeight - m.top - m.bottom);
+
+  // 2. Render Viewports on Sheet
+  const viewports = sheet.viewports || [];
+  viewports.forEach((vp: any) => {
+    // Viewport position in mm on sheet
+    const vpX = vp.x;
+    const vpY = vp.y;
+    const vpW = vp.width;
+    const vpH = vp.height;
+    const scaleRatio = vp.scaleRatio || 50;
+    const target = vp.targetPoint || { x: 5, y: 5 };
+
+    // Viewport Border
+    doc.setDrawColor(100, 116, 139);
+    doc.setLineWidth(0.3);
+    doc.rect(vpX, vpY, vpW, vpH);
+
+    // Coordinate conversion: 1m in model at 1:50 scale = (1000 / 50) = 20 mm on paper
+    const mmPerMeter = 1000 / scaleRatio;
+    const vpCenterX = vpX + vpW / 2;
+    const vpCenterY = vpY + vpH / 2;
+
+    const toSheetX = (x: number) => vpCenterX + (x - target.x) * mmPerMeter;
+    const toSheetY = (y: number) => vpCenterY + (y - target.y) * mmPerMeter;
+
+    const isInsideVp = (x: number, y: number) =>
+      x >= vpX && x <= vpX + vpW && y >= vpY && y <= vpY + vpH;
+
+    // Draw Walls
+    const chains = cadData.chains || [];
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.5);
+    chains.forEach((ch: any[]) => {
+      for (let i = 0; i < ch.length - 1; i++) {
+        const x1 = toSheetX(ch[i].x);
+        const y1 = toSheetY(ch[i].y);
+        const x2 = toSheetX(ch[i + 1].x);
+        const y2 = toSheetY(ch[i + 1].y);
+        if (isInsideVp(x1, y1) || isInsideVp(x2, y2)) {
+          doc.line(x1, y1, x2, y2);
+        }
+      }
+    });
+
+    // Draw 2D Lines
+    const lines = cadData.lines || [];
+    doc.setLineWidth(0.25);
+    lines.forEach((l: any) => {
+      const x1 = toSheetX(l.x1);
+      const y1 = toSheetY(l.y1);
+      const x2 = toSheetX(l.x2);
+      const y2 = toSheetY(l.y2);
+      if (isInsideVp(x1, y1) || isInsideVp(x2, y2)) {
+        doc.line(x1, y1, x2, y2);
+      }
+    });
+
+    // Draw Dimensions (Cotas)
+    const dimensions = cadData.dimensions || [];
+    doc.setDrawColor(217, 119, 6); // Amber
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(7);
+    dimensions.forEach((dim: any) => {
+      const x1 = toSheetX(dim.p1.x);
+      const y1 = toSheetY(dim.p1.y);
+      const x2 = toSheetX(dim.p2.x);
+      const y2 = toSheetY(dim.p2.y);
+      if (isInsideVp(x1, y1) || isInsideVp(x2, y2)) {
+        doc.line(x1, y1, x2, y2);
+        // Ticks 45
+        doc.line(x1 - 1, y1 + 1, x1 + 1, y1 - 1);
+        doc.line(x2 - 1, y2 + 1, x2 + 1, y2 - 1);
+        doc.text(dim.text || '', (x1 + x2) / 2, (y1 + y2) / 2 - 1, { align: 'center' });
+      }
+    });
+
+    // Viewport Scale Label
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`ESCALA ${vp.scaleName || '1:' + scaleRatio}`, vpX + 2, vpY + vpH + 4);
+  });
+
+  // 3. ABNT Title Block / Carimbo (Selo Técnico)
+  const tb = sheet.titleBlockData || {};
+  const tbW = 175;
+  const tbH = 60;
+  const tbX = pageWidth - m.right - tbW;
+  const tbY = pageHeight - m.bottom - tbH;
+
+  // Title Block Outer Frame
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.5);
+  doc.rect(tbX, tbY, tbW, tbH);
+
+  // Dividers
+  const y1 = tbY + 20;
+  const y2 = tbY + 40;
+  doc.line(tbX, y1, tbX + tbW, y1);
+  doc.line(tbX, y2, tbX + tbW, y2);
+
+  const xMid = tbX + 115;
+  doc.line(xMid, y1, xMid, tbY + tbH);
+
+  // Texts in Carimbo
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text(tb.projectTitle || 'Projeto Arquitetônico', tbX + 4, tbY + 7);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`CLIENTE: ${tb.clientName || 'Cliente'}`, tbX + 4, tbY + 14);
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text(`AUTOR: ${tb.authorName || 'Autor do Projeto'}`, tbX + 4, y1 + 6);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`REGISTRO: ${tb.technicalReg || 'CAU/CREA'}`, tbX + 4, y1 + 13);
+
+  doc.text(`CONTEÚDO: ${tb.contentDescription || 'Plantas, Cortes e Detalhes'}`, tbX + 4, y2 + 8);
+
+  doc.text(`DATA: ${tb.date || new Date().toLocaleDateString('pt-BR')}`, xMid + 4, y1 + 6);
+  doc.text(`ESCALA: ${tb.scaleText || 'Indicada'}`, xMid + 4, y1 + 13);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text(`PRANCHA ${tb.sheetNumber || '01'}/${tb.sheetTotal || '01'}`, xMid + 4, y2 + 10);
+
+  const cleanName = (sheet.name || 'Prancha').replace(/[^a-zA-Z0-9._-]/g, '_');
+  doc.save(`${cleanName}_plot.pdf`);
+}

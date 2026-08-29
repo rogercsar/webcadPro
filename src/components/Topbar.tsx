@@ -38,7 +38,8 @@ import {
   Upload,
   Share2,
   Globe,
-  Users
+  Users,
+  Layout
 } from 'lucide-react';
 import { ToolType, ProjectType } from '../lib/types';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
@@ -367,74 +368,154 @@ export const Topbar: React.FC<TopbarProps> = ({
             )}
           </div>
 
-          {/* Menu Ferramentas */}
+          {/* Menu Desenhar 2D */}
           <div className="relative">
             <button
-              onClick={() => toggleMenu('ferramentas')}
+              onClick={() => toggleMenu('desenhar')}
               className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
-                activeMenu === 'ferramentas' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+                activeMenu === 'desenhar' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
               }`}
             >
-              Ferramentas
+              Desenhar 2D
             </button>
-            {activeMenu === 'ferramentas' && (
+            {activeMenu === 'desenhar' && (
               <div className="absolute top-full left-0 mt-1 w-52 glass-dropdown rounded shadow-xl py-1 z-[100]">
-                <button onClick={() => { onSelectTool('SELECT'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
-                  Selecionar / Mover
+                <button onClick={() => { onSelectTool('LINE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Linha (LINE)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">L</span>
                 </button>
-                <button onClick={() => { onSelectTool('WALL'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
-                  Parede
+                <button onClick={() => { onSelectTool('POLYLINE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Polilinha (PLINE)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">PL</span>
                 </button>
-                <button onClick={() => { onSelectTool('TEXT'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
-                  Texto
+                <button onClick={() => { onSelectTool('RECTANGLE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Retângulo (RECTANG)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">REC</span>
                 </button>
-                <button onClick={() => { onSelectTool('ERASER'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-red-400">
-                  Borracha
+                <button onClick={() => { onSelectTool('CIRCLE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Círculo (CIRCLE)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">C</span>
+                </button>
+                <button onClick={() => { onSelectTool('ARC'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Arco 3 Pontos (ARC)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">A</span>
+                </button>
+                <button onClick={() => { onSelectTool('HATCH'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Hachura (HATCH)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">H</span>
                 </button>
                 <div className="h-px bg-zinc-800 my-1" />
-                <button onClick={() => { onSelectTool('EXTEND'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
-                  Estender Parede
-                </button>
-                <button onClick={() => { onSelectTool('SPLIT'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
-                  Quebrar Parede
-                </button>
-                <button onClick={() => { onSelectTool('TRIM'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
-                  Aparar Parede
-                </button>
-                <button onClick={() => { onSelectTool('CURVE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
-                  Curvar Parede
-                </button>
-                <div className="h-px bg-zinc-800 my-1" />
-                <button onClick={() => { onSelectTool('RULER'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300">
-                  Medir (Régua)
+                <button onClick={() => { onSelectTool('WALL'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Parede / Alvenaria</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">W</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Menu Opções */}
+          {/* Menu Modificar */}
           <div className="relative">
             <button
-              onClick={() => toggleMenu('opcoes')}
+              onClick={() => toggleMenu('modificar')}
               className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
-                activeMenu === 'opcoes' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+                activeMenu === 'modificar' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
               }`}
             >
-              Opções
+              Modificar
             </button>
-            {activeMenu === 'opcoes' && (
-              <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-[100]">
-                <button onClick={() => { engine?.rotateSelection(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
-                  <RotateCw className="w-3.5 h-3.5 text-cyan-400" /> Girar Seleção
+            {activeMenu === 'modificar' && (
+              <div className="absolute top-full left-0 mt-1 w-52 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { onSelectTool('TRIM'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Aparar / Recorte (TRIM)</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">TR</span>
                 </button>
-                <button onClick={() => { engine?.toggleOption('grid'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
-                  Alternar Grade
+                <button onClick={() => { onSelectTool('EXTEND'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Estender (EXTEND)</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">EX</span>
                 </button>
-                <button onClick={() => { engine?.toggleOption('dims'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
-                  Alternar Cotas
+                <button onClick={() => { onSelectTool('OFFSET'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Deslocamento (OFFSET)</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">O</span>
                 </button>
-                <button onClick={() => { engine?.toggleLayerPanelVisibility(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-cyan-300 flex items-center gap-2">
-                  <Layers className="w-3.5 h-3.5 text-cyan-400" /> Camadas (Layers)
+                <button onClick={() => { onSelectTool('FILLET'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Concordância (FILLET)</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">F</span>
+                </button>
+                <button onClick={() => { onSelectTool('BREAK'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Quebrar em 2 pts (BREAK)</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">BR</span>
+                </button>
+                <div className="h-px bg-zinc-800 my-1" />
+                <button onClick={() => { engine?.rotateSelection(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Rotacionar 90° (ROTATE)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">RO</span>
+                </button>
+                <button onClick={() => { engine?.explodeSelection(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Explodir Polilinha (EXPLODE)</span>
+                  <span className="text-[10px] text-zinc-500 font-mono">X</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu Cotas & Anotações */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('anotacoes')}
+              className={`px-2 py-1 rounded text-zinc-200 font-medium text-[11px] ${
+                activeMenu === 'anotacoes' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              Cotas
+            </button>
+            {activeMenu === 'anotacoes' && (
+              <div className="absolute top-full left-0 mt-1 w-56 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { onSelectTool('DIMENSION_LINEAR'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Cota Linear (DIMLINEAR)</span>
+                  <span className="text-[10px] text-amber-400 font-mono">DIM</span>
+                </button>
+                <button onClick={() => { onSelectTool('DIMENSION_ALIGNED'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Cota Alinhada (DIMALIGNED)</span>
+                  <span className="text-[10px] text-amber-400 font-mono">DAL</span>
+                </button>
+                <button onClick={() => { onSelectTool('LEADER'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
+                  <span>Linha de Chamada (LEADER)</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">LEAD</span>
+                </button>
+                <button onClick={() => { onSelectTool('LEVEL_PLAN'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Cota de Nível em Planta (+0.15)
+                </button>
+                <button onClick={() => { onSelectTool('SECTION_LINE'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200">
+                  Símbolo de Corte (A-A)
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu Pranchas */}
+          <div className="relative">
+            <button
+              onClick={() => toggleMenu('pranchas')}
+              className={`px-2 py-1 rounded text-amber-300 font-medium text-[11px] ${
+                activeMenu === 'pranchas' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              }`}
+            >
+              Pranchas
+            </button>
+            {activeMenu === 'pranchas' && (
+              <div className="absolute top-full left-0 mt-1 w-60 glass-dropdown rounded shadow-xl py-1 z-[100]">
+                <button onClick={() => { engine?.setSpace('PAPER'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-amber-300 flex items-center gap-2">
+                  <Layout className="w-3.5 h-3.5 text-amber-400" /> Espaço do Papel (Prancha)
+                </button>
+                <button onClick={() => { engine?.setSpace('MODEL'); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-cyan-300 flex items-center gap-2">
+                  <Maximize2 className="w-3.5 h-3.5 text-cyan-400" /> Espaço do Modelo (Model)
+                </button>
+                <div className="h-px bg-zinc-800 my-1" />
+                <button onClick={() => { engine?.addSheet(); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Plus className="w-3.5 h-3.5 text-emerald-400" /> Nova Prancha ABNT
+                </button>
+                <button onClick={() => { engine?.addViewportToCurrentSheet(50); setActiveMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                  <Plus className="w-3.5 h-3.5 text-cyan-400" /> Inserir Viewport na Folha
                 </button>
               </div>
             )}

@@ -20,7 +20,7 @@ import { CadCanvasEngine } from './engine/cadCanvasEngine';
 import { exportProjectToGLB } from './engine/glbExporter';
 import { ToolType, ItemObject, FloorPolygon, BimMetadata, CadProject, ProjectType } from './lib/types';
 import { UserProfileData } from './components/ProfileModal';
-import { saveUserProjectToStorage, toggleProjectPortfolioStatus, saveUserProfileToDatabase } from './lib/storage';
+import { saveUserProjectToStorage, toggleProjectPortfolioStatus, saveUserProfileToDatabase, getUserProfileFromDatabase } from './lib/storage';
 import { supabase } from './lib/supabase';
 import { ShareModal } from './components/ShareModal';
 import { PublicViewer } from './components/PublicViewer';
@@ -59,6 +59,15 @@ export const App: React.FC = () => {
   const [activeProjectInPortfolio, setActiveProjectInPortfolio] = useState<boolean>(false);
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [currentTool, setCurrentTool] = useState<ToolType>('SELECT');
+
+  const [activeProjectData, setActiveProjectData] = useState<any>(() => {
+    try {
+      const saved = localStorage.getItem('webcad_active_project_data');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
 
   const [userProfile, setUserProfile] = useState<UserProfileData>({
     fullName: '',
@@ -115,36 +124,15 @@ export const App: React.FC = () => {
 
 
   useEffect(() => {
+    getUserProfileFromDatabase().then((prof) => {
+      setUserProfile(prof);
+    });
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
-        const u = session.user;
-        const meta = u.user_metadata || {};
-        // Use a per-user localStorage key so different users never share cached profile data
-        const profileKey = `webcad_user_profile_${u.id}`;
-        const savedLocalStr = localStorage.getItem(profileKey);
-        let savedLocal: Partial<UserProfileData> = {};
-        if (savedLocalStr) {
-          try {
-            savedLocal = JSON.parse(savedLocalStr);
-          } catch (e) {}
-        }
-
-        const updated: UserProfileData = {
-          fullName: meta.full_name || savedLocal.fullName || u.email?.split('@')[0] || '',
-          email: u.email || savedLocal.email || '',
-          phone: meta.phone || savedLocal.phone || '',
-          profession: meta.profession || savedLocal.profession || '',
-          address: meta.address || savedLocal.address || '',
-          city: meta.city || savedLocal.city || '',
-          state: meta.state || savedLocal.state || '',
-          zipCode: meta.zipCode || savedLocal.zipCode || '',
-          avatarUrl: savedLocal.avatarUrl || meta.avatar_url || '',
-          plan: (meta.plan || savedLocal.plan || 'free') as any
-        };
-        try {
-          localStorage.setItem(profileKey, JSON.stringify(updated));
-        } catch (e) {}
-        setUserProfile(updated);
+        getUserProfileFromDatabase().then((prof) => {
+          setUserProfile(prof);
+        });
 
         const params = new URLSearchParams(window.location.search);
         const isPublicRoute = params.get('portfolio') || params.get('share') || params.get('project');
@@ -162,30 +150,9 @@ export const App: React.FC = () => {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_evt, session) => {
       if (session?.user) {
-        const u = session.user;
-        const meta = u.user_metadata || {};
-        const profileKey = `webcad_user_profile_${u.id}`;
-        const savedLocalStr = localStorage.getItem(profileKey);
-        let savedLocal: Partial<UserProfileData> = {};
-        if (savedLocalStr) {
-          try { savedLocal = JSON.parse(savedLocalStr); } catch (e) {}
-        }
-        const updated: UserProfileData = {
-          fullName: meta.full_name || savedLocal.fullName || u.email?.split('@')[0] || '',
-          email: u.email || savedLocal.email || '',
-          phone: meta.phone ?? savedLocal.phone ?? '',
-          profession: meta.profession ?? savedLocal.profession ?? '',
-          address: meta.address ?? savedLocal.address ?? '',
-          city: meta.city ?? savedLocal.city ?? '',
-          state: meta.state ?? savedLocal.state ?? '',
-          zipCode: meta.zipCode ?? savedLocal.zipCode ?? '',
-          avatarUrl: meta.avatar_url || savedLocal.avatarUrl || '',
-          plan: (meta.plan || savedLocal.plan || 'free') as any
-        };
-        try {
-          localStorage.setItem(profileKey, JSON.stringify(updated));
-        } catch (e) {}
-        setUserProfile(updated);
+        getUserProfileFromDatabase().then((prof) => {
+          setUserProfile(prof);
+        });
       } else if (_evt === 'SIGNED_OUT') {
         // Clear profile state on logout so next user starts fresh
         setUserProfile({ fullName: '', email: '', phone: '', profession: '', address: '', city: '', state: '', zipCode: '', plan: 'free' });
@@ -414,6 +381,11 @@ export const App: React.FC = () => {
       ? engineRef.current.texts[engineRef.current.state.selectedTextIndex]
       : undefined;
 
+  const selectedRoof =
+    engineRef.current && engineRef.current.state.selectedRoofIndex !== -1
+      ? engineRef.current.roofs[engineRef.current.state.selectedRoofIndex]
+      : undefined;
+
   const handleUpdateLayer = (layerId: string) => {
     if (!engineRef.current) return;
     const eng = engineRef.current;
@@ -586,8 +558,24 @@ export const App: React.FC = () => {
       wiresPipes: engineRef.current.wiresPipes,
       roofs: engineRef.current.roofs,
       texts: engineRef.current.texts,
+      lines: engineRef.current.lines,
+      polylines: engineRef.current.polylines,
+      circles: engineRef.current.circles,
+      arcs: engineRef.current.arcs,
+      ellipses: engineRef.current.ellipses,
+      hatches: engineRef.current.hatches,
+      dimensions: engineRef.current.dimensions,
+      annotations: engineRef.current.annotations,
+      sheetLayouts: engineRef.current.sheetLayouts,
+      layers: engineRef.current.layers,
       inPortfolio: activeProjectInPortfolio
     };
+
+    setActiveProjectData(projectData);
+    try {
+      localStorage.setItem('webcad_active_project_data', JSON.stringify(projectData));
+    } catch (e) {}
+
     const saved = await saveUserProjectToStorage(
       activeProjectName,
       projectData,
@@ -596,12 +584,46 @@ export const App: React.FC = () => {
     );
     if (saved?.id) {
       setActiveProjectId(saved.id);
+      try {
+        localStorage.setItem('webcad_active_project_id', saved.id);
+      } catch (e) {}
     }
     if (engineRef.current?.onAlertRequest) {
       engineRef.current.onAlertRequest(
         'Projeto Salvo',
         `O projeto "${activeProjectName}" foi salvo com sucesso!`
       );
+    }
+  };
+
+  const handleOpenProjectUnified = (
+    projData?: Partial<CadProject>,
+    name?: string,
+    id?: string,
+    projectType?: ProjectType,
+    description?: string
+  ) => {
+    if (name) setActiveProjectName(name);
+    setActiveProjectId(id || null);
+    const finalType = projectType || (projData as any)?.projectType || 'architecture';
+    setActiveProjectType(finalType);
+    setActiveClientId((projData as any)?.clientId);
+    setActiveClientName((projData as any)?.clientName);
+    setActiveProjectInPortfolio((projData as any)?.inPortfolio ?? (projData as any)?.data?.inPortfolio ?? false);
+    if (description !== undefined) setActiveProjectDescription(description);
+    else if ((projData as any)?.description) setActiveProjectDescription((projData as any).description);
+
+    const fullData = projData ? { ...projData, projectType: finalType } : { projectType: finalType };
+    setActiveProjectData(fullData);
+    try {
+      localStorage.setItem('webcad_active_project_data', JSON.stringify(fullData));
+      if (id) localStorage.setItem('webcad_active_project_id', id);
+    } catch (e) {}
+
+    handleSetView('editor');
+
+    if (engineRef.current) {
+      engineRef.current.loadProjectData(fullData);
     }
   };
 
@@ -625,43 +647,7 @@ export const App: React.FC = () => {
         userProfile={userProfile}
         onUpdateUserProfile={handleUpdateUserProfile}
         onNavigateToClients={() => handleSetView('clients')}
-        onOpenProject={(projData, name, id, projectType, description) => {
-          if (name) setActiveProjectName(name);
-          setActiveProjectId(id || null);
-          const finalType = projectType || (projData as any)?.projectType || 'architecture';
-          setActiveProjectType(finalType);
-          setActiveClientId((projData as any)?.clientId);
-          setActiveClientName((projData as any)?.clientName);
-          setActiveProjectInPortfolio((projData as any)?.inPortfolio ?? (projData as any)?.data?.inPortfolio ?? false);
-          if (description !== undefined) setActiveProjectDescription(description);
-          else if ((projData as any)?.description) setActiveProjectDescription((projData as any).description);
-          handleSetView('editor');
-
-          if (projData && Object.keys(projData).length > 0) {
-            setTimeout(() => {
-              if (engineRef.current) {
-                engineRef.current.loadProjectData({
-                  ...projData,
-                  projectType: finalType
-                });
-              }
-            }, 150);
-          } else {
-            if (engineRef.current) {
-              engineRef.current.chains = [];
-              engineRef.current.chainProperties = {};
-              engineRef.current.hostedObjs = [];
-              engineRef.current.floors = [];
-              engineRef.current.items = [];
-              engineRef.current.wiresPipes = [];
-              engineRef.current.roofs = [];
-              engineRef.current.loadProjectData({
-                projectType: finalType
-              });
-              engineRef.current.render();
-            }
-          }
-        }}
+        onOpenProject={handleOpenProjectUnified}
         onOpenPublicViewer={(id) => {
           setPublicViewerProjectId(id);
           setCurrentView('public-viewer');
@@ -677,42 +663,7 @@ export const App: React.FC = () => {
         userProfile={userProfile}
         onUpdateUserProfile={handleUpdateUserProfile}
         onNavigateToProjects={() => handleSetView('dashboard')}
-        onOpenProject={(projData, name, id, projectType, description) => {
-          if (name) setActiveProjectName(name);
-          setActiveProjectId(id || null);
-          const finalType = projectType || (projData as any)?.projectType || 'architecture';
-          setActiveProjectType(finalType);
-          setActiveClientId((projData as any)?.clientId);
-          setActiveClientName((projData as any)?.clientName);
-          if (description !== undefined) setActiveProjectDescription(description);
-          else if ((projData as any)?.description) setActiveProjectDescription((projData as any).description);
-          handleSetView('editor');
-
-          if (projData && Object.keys(projData).length > 0) {
-            setTimeout(() => {
-              if (engineRef.current) {
-                engineRef.current.loadProjectData({
-                  ...projData,
-                  projectType: finalType
-                });
-              }
-            }, 150);
-          } else {
-            if (engineRef.current) {
-              engineRef.current.chains = [];
-              engineRef.current.chainProperties = {};
-              engineRef.current.hostedObjs = [];
-              engineRef.current.floors = [];
-              engineRef.current.items = [];
-              engineRef.current.wiresPipes = [];
-              engineRef.current.roofs = [];
-              engineRef.current.loadProjectData({
-                projectType: finalType
-              });
-              engineRef.current.render();
-            }
-          }
-        }}
+        onOpenProject={handleOpenProjectUnified}
         onLogout={handleLogout}
       />
     );
@@ -766,14 +717,35 @@ export const App: React.FC = () => {
       <div className="flex-1 flex overflow-hidden relative">
         {/* Properties Panel (Left Sidebar) */}
         <PropertiesPanel
+          engine={engineRef.current}
           selectedItem={selectedItem}
           selectedFloor={selectedFloor}
           selectedWall={selectedWall}
           selectedText={selectedText}
+          selectedRoof={selectedRoof}
+          selectedCount={
+            (engineRef.current?.state.selectedItemIndices.length || 0) +
+            (engineRef.current?.state.selectedLineIndices.length || 0)
+          }
           layers={engineRef.current?.layers || []}
           onUpdateBim={handleUpdateBim}
           onUpdateLayer={handleUpdateLayer}
           onUpdateText={handleUpdateText}
+          onUpdateWallProperties={(height, thickness) => {
+            engineRef.current?.updateSelectedWall(height, thickness);
+          }}
+          onUpdateRoofProperties={(roofType, pitch, overhang) => {
+            engineRef.current?.updateSelectedRoof(roofType, pitch, overhang);
+          }}
+          onAlign={(type) => engineRef.current?.alignSelection(type)}
+          onDistribute={(dir) => engineRef.current?.distributeSelection(dir)}
+          onGroup={() => engineRef.current?.groupSelection()}
+          onUngroup={() => engineRef.current?.ungroupSelection()}
+          onDeleteSelection={() => engineRef.current?.deleteSelection()}
+          onSelectEntity={(type, index) => {
+            engineRef.current?.selectEntity(type, index);
+            handleStateChange();
+          }}
         />
 
         {/* Central Split-Screen Workspace (3D Viewport Top & 2D Canvas Bottom with Dynamic Drag Splitter) */}
@@ -851,7 +823,11 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            <Canvas2D engineRef={engineRef} onStateChange={handleStateChange} />
+            <Canvas2D
+              engineRef={engineRef}
+              onStateChange={handleStateChange}
+              initialProjectData={activeProjectData}
+            />
           </div>
         </div>
 

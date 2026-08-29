@@ -49,6 +49,9 @@ import {
   Hexagon,
   Compass,
   Crosshair,
+  PenTool,
+  Ruler,
+  Type,
   LucideIcon
 } from 'lucide-react';
 import { ToolType, ProjectType } from '../lib/types';
@@ -114,6 +117,30 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   // Base built-in categories definitions
   const categories: LibraryCategory[] = useMemo(() => {
     const baseCats: LibraryCategory[] = [
+      {
+        id: 'autocad_2d',
+        title: 'Desenho 2D & AutoCAD',
+        icon: PenTool,
+        items: [
+          { id: 'LINE', label: 'Linha Reta (L / LINE)', icon: PenTool, color: 'text-cyan-400' },
+          { id: 'POLYLINE', label: 'Polilinha (PL / PLINE)', icon: Compass, color: 'text-cyan-300' },
+          { id: 'RECTANGLE', label: 'Retângulo (REC / RECTANG)', icon: SquareDashed, color: 'text-blue-400' },
+          { id: 'CIRCLE', label: 'Círculo (C / CIRCLE)', icon: Disc, color: 'text-emerald-400' },
+          { id: 'ARC', label: 'Arco 3 Pontos (A / ARC)', icon: Compass, color: 'text-amber-400' },
+          { id: 'HATCH', label: 'Hachuras (H / HATCH)', icon: Grid, color: 'text-zinc-300' },
+          { id: 'DIMENSION_LINEAR', label: 'Cota Linear (DIM)', icon: Ruler, color: 'text-amber-400' },
+          { id: 'DIMENSION_ALIGNED', label: 'Cota Alinhada (DAL)', icon: Ruler, color: 'text-amber-500' },
+          { id: 'LEADER', label: 'Linha de Chamada (LEAD)', icon: ArrowRight, color: 'text-cyan-400' },
+          { id: 'LEVEL_PLAN', label: 'Cota de Nível Planta (+0.15)', icon: Target, color: 'text-amber-400' },
+          { id: 'SECTION_LINE', label: 'Linha de Corte A-A', icon: Scissors, color: 'text-sky-400' },
+          { id: 'DRAWING_TITLE', label: 'Título com Escala', icon: Type, color: 'text-zinc-200' },
+          { id: 'TRIM', label: 'Aparar / Recorte (TR / TRIM)', icon: Scissors, color: 'text-rose-400' },
+          { id: 'EXTEND', label: 'Estender (EX / EXTEND)', icon: ArrowRight, color: 'text-sky-400' },
+          { id: 'OFFSET', label: 'Deslocamento (O / OFFSET)', icon: Copy, color: 'text-indigo-400' },
+          { id: 'FILLET', label: 'Concordância (F / FILLET)', icon: Hexagon, color: 'text-cyan-400' },
+          { id: 'BREAK', label: 'Quebrar em 2 pts (BR / BREAK)', icon: Scissors, color: 'text-amber-400' }
+        ]
+      },
       {
         id: 'gamedev',
         title: 'Game Level & Entidades',
@@ -308,7 +335,8 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
     const priorityOrder: Record<ProjectType, string[]> = {
       games: ['tech_symbols', 'gamedev', 'terrenos', 'estruturas', 'veiculos', 'cad_tools', 'importados'],
       engineering: ['cad_tools', 'estruturas', 'tech_symbols', 'mep_eletrica', 'mep_hidraulica', 'veiculos', 'obra', 'terrenos', 'importados'],
-      architecture: ['cad_tools', 'estruturas', 'obra', 'pisos', 'tech_symbols', 'terrenos', 'vegetacao', 'importados']
+      architecture: ['autocad_2d', 'cad_tools', 'estruturas', 'obra', 'pisos', 'tech_symbols', 'terrenos', 'vegetacao', 'importados'],
+      interior_design: ['autocad_2d', 'pisos', 'obra', 'estruturas', 'importados']
     };
 
     const order = priorityOrder[projectType] || priorityOrder.architecture;
@@ -340,7 +368,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
     } else if (projectType === 'engineering') {
       setOpenCategoryIds(['cad_tools', 'estruturas']);
     } else {
-      setOpenCategoryIds(['cad_tools', 'estruturas']);
+      setOpenCategoryIds(['autocad_2d', 'cad_tools', 'estruturas']);
     }
   }, [projectType]);
 
@@ -380,7 +408,8 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   const projectTypeLabels: Record<ProjectType, { label: string; color: string }> = {
     architecture: { label: 'Arquitetura', color: 'bg-emerald-950 text-emerald-300 border-emerald-800' },
     engineering: { label: 'Engenharia', color: 'bg-cyan-950 text-cyan-300 border-cyan-800' },
-    games: { label: 'Games', color: 'bg-purple-950 text-purple-300 border-purple-800' }
+    games: { label: 'Games', color: 'bg-purple-950 text-purple-300 border-purple-800' },
+    interior_design: { label: 'Interiores', color: 'bg-pink-950 text-pink-300 border-pink-800' }
   };
 
   return (

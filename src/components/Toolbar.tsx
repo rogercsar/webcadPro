@@ -18,19 +18,24 @@ import {
   HelpCircle,
   Scissors,
   Ruler,
-  Zap,
-  Droplets,
   RotateCw,
   Layers,
   FileText,
   Activity,
   ShieldAlert,
   Upload,
-  Wand2
+  Layout,
+  Plus,
+  PenTool,
+  Circle as CircleIcon,
+  Square,
+  Maximize2,
+  Compass,
+  FileSpreadsheet
 } from 'lucide-react';
 import { ToolType } from '../lib/types';
 import { CadCanvasEngine } from '../engine/cadCanvasEngine';
-import { exportProjectToPDF } from '../engine/pdfExporter';
+import { exportProjectToPDF, plotSheetToPDF } from '../engine/pdfExporter';
 
 interface ToolbarProps {
   currentTool: ToolType;
@@ -45,6 +50,7 @@ interface ToolbarProps {
   onOpenHelp: () => void;
   onOpenAi: () => void;
   onOpenVectorizeSketch?: () => void;
+  onOpenSheetManager?: () => void;
   onClear: () => void;
   onToggleLibrary?: () => void;
   engine: CadCanvasEngine | null;
@@ -63,6 +69,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onOpenHelp,
   onOpenAi,
   onOpenVectorizeSketch,
+  onOpenSheetManager,
   onClear,
   onToggleLibrary,
   engine
@@ -70,13 +77,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [isAlignSubmenuOpen, setIsAlignSubmenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const gltfInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleMenu = (menuName: string) => {
     setActiveMenu(activeMenu === menuName ? null : menuName);
   };
 
-  // Close active menu automatically when clicking anywhere else on the screen
   React.useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
@@ -106,7 +111,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       hostedObjs: engine.hostedObjs,
       floors: engine.floors,
       items: engine.items,
-      wiresPipes: engine.wiresPipes
+      wiresPipes: engine.wiresPipes,
+      lines: engine.lines,
+      polylines: engine.polylines,
+      circles: engine.circles,
+      arcs: engine.arcs,
+      hatches: engine.hatches,
+      dimensions: engine.dimensions,
+      annotations: engine.annotations,
+      sheetLayouts: engine.sheetLayouts
     };
     const jsonStr = JSON.stringify(projectData, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -160,23 +173,22 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     setActiveMenu(null);
   };
 
-  const handleAnalyzeStructure = () => {
-    if (engine?.onAlertRequest) {
-      engine.onAlertRequest(
-        'Análise Estrutural BIM',
-        'Paredes devidamente suportadas por eixos estruturais e vinculadas às fundações.'
-      );
-    }
-    setActiveMenu(null);
-  };
-
-  const handleDetectClashes = () => {
-    if (engine?.onAlertRequest) {
-      engine.onAlertRequest(
-        'Detecção de Conflitos BIM',
-        '0 interferências detectadas entre instalações MEP (elétrica/hidráulica) e alvenarias.'
-      );
-    }
+  const handlePlotSheetPDF = () => {
+    if (!engine) return;
+    const sheet = engine.getActiveSheet();
+    if (!sheet) return;
+    const data = {
+      chains: engine.chains,
+      chainProperties: engine.chainProperties,
+      lines: engine.lines,
+      polylines: engine.polylines,
+      circles: engine.circles,
+      arcs: engine.arcs,
+      hatches: engine.hatches,
+      dimensions: engine.dimensions,
+      annotations: engine.annotations
+    };
+    plotSheetToPDF(sheet, data);
     setActiveMenu(null);
   };
 
@@ -220,342 +232,330 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             Arquivo
           </button>
           {activeMenu === 'arquivo' && (
-            <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-50">
-              <button
-                onClick={handleSave}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
-              >
-                <Save className="w-3.5 h-3.5 text-cyan-400" /> Salvar
-              </button>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
-              >
-                <FolderOpen className="w-3.5 h-3.5 text-amber-400" /> Abrir / Importar
-              </button>
-              <button
-                onClick={handleExportDXF}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
-              >
-                <FileCode className="w-3.5 h-3.5 text-indigo-400" /> Exportar DXF
-              </button>
-              <button
-                onClick={() => { onExportGLB(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-emerald-600/30 text-emerald-300 flex items-center gap-2 font-medium"
-              >
-                <Box className="w-3.5 h-3.5 text-emerald-400" /> Exportar 3D (GLB)
-              </button>
-              <button
-                onClick={() => { onOpen3D(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-indigo-600/30 text-indigo-300 flex items-center gap-2 font-medium"
-              >
-                <Upload className="w-3.5 h-3.5 text-indigo-400" /> Importar Modelo 3D (.glb)
-              </button>
-              <button
-                onClick={handleExportPDF}
-                className="w-full text-left px-3 py-1.5 hover:bg-amber-600/30 text-amber-300 flex items-center gap-2 font-medium"
-              >
-                <Download className="w-3.5 h-3.5 text-amber-400" /> Exportar PDF
-              </button>
-              <button
-                onClick={() => { window.print(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
-              >
-                <Printer className="w-3.5 h-3.5 text-zinc-400" /> Imprimir
-              </button>
-              <div className="h-px bg-zinc-800 my-1" />
-              <button
-                onClick={() => { onClear(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-red-600/20 text-red-400 flex items-center gap-2 font-medium"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Limpar Projeto
-              </button>
+            <div className="absolute top-full left-0 mt-1 w-52 glass-dropdown rounded-lg shadow-2xl py-1 z-50 divide-y divide-zinc-800">
+              <div className="py-1">
+                <button
+                  onClick={handleSave}
+                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
+                >
+                  <Save className="w-3.5 h-3.5 text-cyan-400" /> Salvar Projeto (.json)
+                </button>
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-amber-400" /> Abrir / Importar
+                </button>
+              </div>
+
+              <div className="py-1">
+                <button
+                  onClick={handleExportDXF}
+                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-indigo-300 flex items-center gap-2 font-medium"
+                >
+                  <FileCode className="w-3.5 h-3.5 text-indigo-400" /> Exportar AutoCAD (.DXF)
+                </button>
+                <button
+                  onClick={handlePlotSheetPDF}
+                  className="w-full text-left px-3 py-1.5 hover:bg-amber-500/20 text-amber-300 flex items-center gap-2 font-medium"
+                >
+                  <Printer className="w-3.5 h-3.5 text-amber-400" /> Plotar Prancha PDF (1:1)
+                </button>
+                <button
+                  onClick={handleExportPDF}
+                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300 flex items-center gap-2"
+                >
+                  <Download className="w-3.5 h-3.5 text-zinc-400" /> Relatório Técnico PDF
+                </button>
+                <button
+                  onClick={() => { onExportGLB(); setActiveMenu(null); }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-emerald-600/30 text-emerald-300 flex items-center gap-2 font-medium"
+                >
+                  <Box className="w-3.5 h-3.5 text-emerald-400" /> Exportar 3D (GLB)
+                </button>
+              </div>
+
+              <div className="py-1">
+                <button
+                  onClick={() => { onClear(); setActiveMenu(null); }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-red-600/20 text-red-400 flex items-center gap-2 font-medium"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Limpar Projeto
+                </button>
+              </div>
             </div>
           )}
         </div>
 
-        {/* 2. Menu Visualizar */}
+        {/* 2. Menu Desenhar (AutoCAD 2D Draw) */}
         <div className="relative">
           <button
-            onClick={() => toggleMenu('visualizar')}
+            onClick={() => toggleMenu('desenhar')}
             className={`px-2.5 py-1 rounded text-zinc-200 font-medium ${
-              activeMenu === 'visualizar' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              activeMenu === 'desenhar' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
             }`}
           >
-            Visualizar
+            Desenhar 2D
           </button>
-          {activeMenu === 'visualizar' && (
-            <div className="absolute top-full left-0 mt-1 w-44 glass-dropdown rounded shadow-xl py-1 z-50">
+          {activeMenu === 'desenhar' && (
+            <div className="absolute top-full left-0 mt-1 w-56 glass-dropdown rounded-lg shadow-2xl py-1 z-50">
+              <div className="px-3 py-1 text-[10px] font-bold text-cyan-400 uppercase tracking-wider">
+                Geometria 2D (AutoCAD)
+              </div>
               <button
-                onClick={() => { onOpen3D(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
+                onClick={() => { onSelectTool('LINE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                <Box className="w-3.5 h-3.5 text-emerald-400" /> Vista 3D
+                <span>Linha (LINE)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">L</span>
               </button>
               <button
-                onClick={() => { onToggleLibrary?.(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
+                onClick={() => { onSelectTool('POLYLINE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                <Eye className="w-3.5 h-3.5 text-cyan-400" /> Barra de Objetos
+                <span>Polilinha (PLINE)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">PL</span>
               </button>
               <button
-                onClick={() => { onOpenHelp(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
+                onClick={() => { onSelectTool('RECTANGLE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                <HelpCircle className="w-3.5 h-3.5 text-indigo-400" /> Ajuda
+                <span>Retângulo (RECTANG)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">REC</span>
               </button>
-            </div>
-          )}
-        </div>
+              <button
+                onClick={() => { onSelectTool('CIRCLE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Círculo (CIRCLE)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">C</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('ARC'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Arco 3 Pontos (ARC)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">A</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('HATCH'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Hachura (HATCH)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">H</span>
+              </button>
 
-        {/* 3. Menu Ferramentas */}
-        <div className="relative">
-          <button
-            onClick={() => toggleMenu('ferramentas')}
-            className={`px-2.5 py-1 rounded text-zinc-200 font-medium ${
-              activeMenu === 'ferramentas' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
-            }`}
-          >
-            Ferramentas
-          </button>
-          {activeMenu === 'ferramentas' && (
-            <div className="absolute top-full left-0 mt-1 w-52 glass-dropdown rounded shadow-xl py-1 z-50">
-              <button
-                onClick={() => { onSelectTool('SELECT'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-              >
-                Selecionar / Mover
-              </button>
-              <button
-                onClick={() => { onSelectTool('WALL'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-              >
-                Parede
-              </button>
               <div className="h-px bg-zinc-800 my-1" />
               <div className="px-3 py-1 text-[10px] font-bold text-amber-400 uppercase tracking-wider">
-                Telhados & Coberturas
+                Arquitetura
               </div>
+              <button
+                onClick={() => { onSelectTool('WALL'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Parede / Alvenaria</span>
+                <span className="text-[10px] text-zinc-500 font-mono">W</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('DOOR'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+              >
+                Porta
+              </button>
+              <button
+                onClick={() => { onSelectTool('WINDOW'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+              >
+                Janela
+              </button>
               <button
                 onClick={() => { onSelectTool('ROOF_CAIXOTE'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
-              >
-                <span>🏢 Telhado Caixote (Platibanda)</span>
-              </button>
-              <button
-                onClick={() => { onSelectTool('ROOF_HIPPED'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
-              >
-                <span>🏠 Telhado 4 Águas (Colonial)</span>
-              </button>
-              <button
-                onClick={() => { onSelectTool('ROOF_GABLE'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
-              >
-                <span>🏠 Telhado 2 Águas (Gable)</span>
-              </button>
-              <button
-                onClick={() => { onSelectTool('ROOF_SHED'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1 hover:bg-amber-950/30 text-zinc-300 hover:text-amber-300 flex items-center justify-between text-xs"
-              >
-                <span>🏠 Telhado 1 Água (Meia-Água)</span>
-              </button>
-              <button
-                onClick={() => { onSelectTool('ROOF_GLASS'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1 hover:bg-cyan-950/30 text-zinc-300 hover:text-cyan-300 flex items-center justify-between text-xs"
-              >
-                <span>🪟 Cobertura Vidro / Pergolado</span>
-              </button>
-              <div className="h-px bg-zinc-800 my-1" />
-              <button
-                onClick={() => { onSelectTool('TEXT'); setActiveMenu(null); }}
                 className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
               >
-                Texto
+                Telhado Platibanda
               </button>
-              <button
-                onClick={() => { onSelectTool('ERASER'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-red-400"
-              >
-                Borracha
-              </button>
-              <div className="h-px bg-zinc-800 my-1" />
-              <button
-                onClick={() => { onSelectTool('EXTEND'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300"
-              >
-                Estender Parede
-              </button>
-              <button
-                onClick={() => { onSelectTool('SPLIT'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300"
-              >
-                Quebrar Parede
-              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Menu Modificar (AutoCAD 2D Modify) */}
+        <div className="relative">
+          <button
+            onClick={() => toggleMenu('modificar')}
+            className={`px-2.5 py-1 rounded text-zinc-200 font-medium ${
+              activeMenu === 'modificar' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+            }`}
+          >
+            Modificar
+          </button>
+          {activeMenu === 'modificar' && (
+            <div className="absolute top-full left-0 mt-1 w-56 glass-dropdown rounded-lg shadow-2xl py-1 z-50">
               <button
                 onClick={() => { onSelectTool('TRIM'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300"
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                Aparar Parede
+                <span>Aparar / Recorte (TRIM)</span>
+                <span className="text-[10px] text-cyan-400 font-mono">TR</span>
               </button>
               <button
-                onClick={() => { onSelectTool('CURVE'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300"
+                onClick={() => { onSelectTool('EXTEND'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                Curvar Parede
+                <span>Estender (EXTEND)</span>
+                <span className="text-[10px] text-cyan-400 font-mono">EX</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('OFFSET'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Deslocamento (OFFSET)</span>
+                <span className="text-[10px] text-cyan-400 font-mono">O</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('FILLET'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Concordância (FILLET)</span>
+                <span className="text-[10px] text-cyan-400 font-mono">F</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('BREAK'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Quebrar em 2 pts (BREAK)</span>
+                <span className="text-[10px] text-cyan-400 font-mono">BR</span>
               </button>
               <div className="h-px bg-zinc-800 my-1" />
-              <button
-                onClick={() => { onSelectTool('AREA'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300"
-              >
-                Calcular Área
-              </button>
-              <button
-                onClick={() => { onSelectTool('RULER'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-300"
-              >
-                Medir (Régua)
-              </button>
-              <button
-                onClick={() => { onSelectTool('WIRE'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-amber-300"
-              >
-                Fiação Elétrica
-              </button>
-              <button
-                onClick={() => { onSelectTool('PIPE'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-blue-300"
-              >
-                Tubulação Hidráulica
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* 4. Menu Opções */}
-        <div className="relative">
-          <button
-            onClick={() => toggleMenu('opcoes')}
-            className={`px-2.5 py-1 rounded text-zinc-200 font-medium ${
-              activeMenu === 'opcoes' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
-            }`}
-          >
-            Opções
-          </button>
-          {activeMenu === 'opcoes' && (
-            <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-50">
               <button
                 onClick={() => { engine?.rotateSelection(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                <RotateCw className="w-3.5 h-3.5 text-cyan-400" /> Girar Seleção
-              </button>
-
-              {/* Submenu Alinhar */}
-              <div
-                className="relative"
-                onMouseEnter={() => setIsAlignSubmenuOpen(true)}
-                onMouseLeave={() => setIsAlignSubmenuOpen(false)}
-              >
-                <button className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between">
-                  <span>Alinhar</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
-                </button>
-                {isAlignSubmenuOpen && (
-                  <div className="absolute left-full top-0 ml-0.5 w-44 glass-dropdown rounded shadow-xl py-1 z-50">
-                    <button
-                      onClick={() => { engine?.alignSelection('left'); setActiveMenu(null); }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-                    >
-                      Alinhar à Esquerda
-                    </button>
-                    <button
-                      onClick={() => { engine?.alignSelection('right'); setActiveMenu(null); }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-                    >
-                      Alinhar à Direita
-                    </button>
-                    <button
-                      onClick={() => { engine?.alignSelection('top'); setActiveMenu(null); }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-                    >
-                      Alinhar ao Topo
-                    </button>
-                    <button
-                      onClick={() => { engine?.alignSelection('bottom'); setActiveMenu(null); }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-                    >
-                      Alinhar à Base
-                    </button>
-                    <button
-                      onClick={() => { engine?.alignSelection('h-center'); setActiveMenu(null); }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-                    >
-                      Centralizar Horizontal
-                    </button>
-                    <button
-                      onClick={() => { engine?.alignSelection('v-center'); setActiveMenu(null); }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-                    >
-                      Centralizar Vertical
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="h-px bg-zinc-800 my-1" />
-              <button
-                onClick={() => { engine?.toggleOption('grid'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
-              >
-                Alternar Grade
+                <span>Rotacionar 90° (ROTATE)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">RO</span>
               </button>
               <button
-                onClick={() => { engine?.toggleOption('dims'); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+                onClick={() => { engine?.explodeSelection(); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
               >
-                Alternar Cotas
+                <span>Explodir Polilinha (EXPLODE)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">X</span>
               </button>
               <button
-                onClick={() => { engine?.toggleLayerPanelVisibility(); setActiveMenu(null); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-cyan-300 flex items-center gap-2"
+                onClick={() => { engine?.deleteSelection(); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-red-500/20 text-red-400 flex items-center justify-between"
               >
-                <Layers className="w-3.5 h-3.5 text-cyan-400" /> Camadas (Layers)
+                <span>Apagar Seleção (ERASE)</span>
+                <span className="text-[10px] text-red-500 font-mono">DEL</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* 5. Menu BIM */}
+        {/* 4. Menu Cotas & Anotações */}
         <div className="relative">
           <button
-            onClick={() => toggleMenu('bim')}
+            onClick={() => toggleMenu('anotacoes')}
             className={`px-2.5 py-1 rounded text-zinc-200 font-medium ${
-              activeMenu === 'bim' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+              activeMenu === 'anotacoes' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
             }`}
           >
-            BIM
+            Cotas & Anotações
           </button>
-          {activeMenu === 'bim' && (
-            <div className="absolute top-full left-0 mt-1 w-48 glass-dropdown rounded shadow-xl py-1 z-50">
+          {activeMenu === 'anotacoes' && (
+            <div className="absolute top-full left-0 mt-1 w-60 glass-dropdown rounded-lg shadow-2xl py-1 z-50">
               <button
-                onClick={() => { onOpenBimReport(); setActiveMenu(null); }}
+                onClick={() => { onSelectTool('DIMENSION_LINEAR'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Cota Linear (DIMLINEAR)</span>
+                <span className="text-[10px] text-amber-400 font-mono">DIM</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('DIMENSION_ALIGNED'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Cota Alinhada (DIMALIGNED)</span>
+                <span className="text-[10px] text-amber-400 font-mono">DAL</span>
+              </button>
+              <button
+                onClick={() => { onSelectTool('LEADER'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Linha de Chamada (LEADER)</span>
+                <span className="text-[10px] text-cyan-400 font-mono">LEAD</span>
+              </button>
+              <div className="h-px bg-zinc-800 my-1" />
+              <button
+                onClick={() => { onSelectTool('LEVEL_PLAN'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+              >
+                Cota de Nível em Planta (+0.15)
+              </button>
+              <button
+                onClick={() => { onSelectTool('SECTION_LINE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+              >
+                Símbolo de Corte Arquitetônico (A-A)
+              </button>
+              <button
+                onClick={() => { onSelectTool('DRAWING_TITLE'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200"
+              >
+                Título do Desenho com Escala
+              </button>
+              <button
+                onClick={() => { onSelectTool('TEXT'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+              >
+                <span>Texto (TEXT)</span>
+                <span className="text-[10px] text-zinc-500 font-mono">T</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 5. Menu Pranchas & Layouts */}
+        <div className="relative">
+          <button
+            onClick={() => toggleMenu('pranchas')}
+            className={`px-2.5 py-1 rounded text-amber-300 font-medium ${
+              activeMenu === 'pranchas' ? 'bg-zinc-800 text-white' : 'hover:bg-zinc-800'
+            }`}
+          >
+            Pranchas (Layout)
+          </button>
+          {activeMenu === 'pranchas' && (
+            <div className="absolute top-full left-0 mt-1 w-64 glass-dropdown rounded-lg shadow-2xl py-1 z-50">
+              <button
+                onClick={() => { engine?.setSpace('PAPER'); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-amber-300 flex items-center gap-2 font-medium"
+              >
+                <Layout className="w-3.5 h-3.5 text-amber-400" /> Alternar para Espaço do Papel
+              </button>
+              <button
+                onClick={() => { engine?.setSpace('MODEL'); setActiveMenu(null); }}
                 className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-cyan-300 flex items-center gap-2 font-medium"
               >
-                <FileText className="w-3.5 h-3.5 text-cyan-400" /> Relatório Quantitativo
+                <Maximize2 className="w-3.5 h-3.5 text-cyan-400" /> Alternar para Espaço do Modelo
               </button>
+              <div className="h-px bg-zinc-800 my-1" />
               <button
-                onClick={handleAnalyzeStructure}
+                onClick={() => { onOpenSheetManager?.(); setActiveMenu(null); }}
                 className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
               >
-                <Activity className="w-3.5 h-3.5 text-emerald-400" /> Analisar Estrutura
+                <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" /> Configurar Folha & Selo ABNT
               </button>
               <button
-                onClick={handleDetectClashes}
+                onClick={() => { engine?.addViewportToCurrentSheet(50); setActiveMenu(null); }}
                 className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2"
               >
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> Detectar Conflitos
+                <Plus className="w-3.5 h-3.5 text-emerald-400" /> Inserir Viewport na Prancha
+              </button>
+              <button
+                onClick={() => { handlePlotSheetPDF(); setActiveMenu(null); }}
+                className="w-full text-left px-3 py-1.5 hover:bg-amber-500/20 text-amber-300 flex items-center gap-2 font-medium"
+              >
+                <Printer className="w-3.5 h-3.5 text-amber-400" /> Plotar Prancha PDF (1:1)
               </button>
             </div>
           )}
@@ -563,94 +563,121 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
         <div className="h-4 w-px bg-zinc-800 mx-1" />
 
-        {/* Quick Toolbar Buttons */}
+        {/* Quick Toolbar Direct Icons */}
         <button
-          id="btnSelect"
           onClick={() => onSelectTool('SELECT')}
           className={`p-1.5 rounded transition-colors ${
             currentTool === 'SELECT' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
           }`}
-          title="Mover/Selecionar"
+          title="Selecionar / Mover (Esc)"
         >
           <Move className="w-4 h-4" />
         </button>
 
         <button
-          id="btnWall"
+          onClick={() => onSelectTool('LINE')}
+          className={`p-1.5 rounded transition-colors ${
+            currentTool === 'LINE' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+          }`}
+          title="Linha (L)"
+        >
+          <PenTool className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={() => onSelectTool('POLYLINE')}
+          className={`p-1.5 rounded transition-colors ${
+            currentTool === 'POLYLINE' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+          }`}
+          title="Polilinha (PL)"
+        >
+          <Compass className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={() => onSelectTool('RECTANGLE')}
+          className={`p-1.5 rounded transition-colors ${
+            currentTool === 'RECTANGLE' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+          }`}
+          title="Retângulo (REC)"
+        >
+          <Square className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={() => onSelectTool('CIRCLE')}
+          className={`p-1.5 rounded transition-colors ${
+            currentTool === 'CIRCLE' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+          }`}
+          title="Círculo (C)"
+        >
+          <CircleIcon className="w-4 h-4" />
+        </button>
+
+        <button
           onClick={() => onSelectTool('WALL')}
           className={`p-1.5 rounded transition-colors ${
             currentTool === 'WALL' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
           }`}
-          title="Parede"
+          title="Parede (W)"
         >
           <Grid className="w-4 h-4" />
         </button>
 
         <button
-          id="btnText"
+          onClick={() => onSelectTool('TRIM')}
+          className={`p-1.5 rounded transition-colors ${
+            currentTool === 'TRIM' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
+          }`}
+          title="Aparar / Recorte (TR)"
+        >
+          <Scissors className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={() => onSelectTool('DIMENSION_LINEAR')}
+          className={`p-1.5 rounded transition-colors ${
+            currentTool === 'DIMENSION_LINEAR' ? 'bg-amber-600 text-white' : 'hover:bg-zinc-800 text-amber-400'
+          }`}
+          title="Cota Linear (DIM)"
+        >
+          <Ruler className="w-4 h-4" />
+        </button>
+
+        <button
           onClick={() => onSelectTool('TEXT')}
           className={`p-1.5 rounded transition-colors ${
             currentTool === 'TEXT' ? 'bg-cyan-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
           }`}
-          title="Texto"
+          title="Texto (T)"
         >
           <Type className="w-4 h-4" />
-        </button>
-
-        <button
-          id="btnEraser"
-          onClick={() => onSelectTool('ERASER')}
-          className={`p-1.5 rounded transition-colors ${
-            currentTool === 'ERASER' ? 'bg-red-600 text-white' : 'hover:bg-zinc-800 text-zinc-400'
-          }`}
-          title="Borracha"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
-
-        <button
-          onClick={onOpenAi}
-          className="p-1.5 hover:bg-zinc-800 text-cyan-400 rounded transition-colors"
-          title="Assistente IA"
-        >
-          <Sparkles className="w-4 h-4" />
         </button>
       </div>
 
       <div className="flex items-center gap-2">
-        {/* Snap-to-Grid Selector for Game Level Blockouts */}
-        {engine && (
-          <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 px-2 py-0.5 rounded text-[10px]" title="Ajuste de Grade Magnética / Snap (Blockout Games)">
-            <Grid className="w-3 h-3 text-cyan-400" />
-            <span className="text-zinc-400 font-semibold hidden sm:inline">Snap:</span>
-            <select
-              value={engine.state.snapToGrid ? engine.state.gridSize : 0}
-              onChange={(e) => {
-                const val = parseFloat(e.target.value);
-                if (val === 0) {
-                  engine.state.snapToGrid = false;
-                } else {
-                  engine.state.snapToGrid = true;
-                  engine.state.gridSize = val;
-                }
-                engine.render();
-              }}
-              className="bg-transparent text-cyan-300 font-mono font-bold focus:outline-none cursor-pointer"
-            >
-              <option value={1.0} className="bg-zinc-900">1.0m (Game Blockout)</option>
-              <option value={0.5} className="bg-zinc-900">0.5m (Padrão)</option>
-              <option value={0.25} className="bg-zinc-900">0.25m (Fino)</option>
-              <option value={0} className="bg-zinc-900">Desativado</option>
-            </select>
-          </div>
-        )}
+        <button
+          onClick={onOpen3D}
+          className="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-cyan-400 font-semibold px-2.5 py-1 rounded transition-colors border border-cyan-500/20"
+        >
+          <Box className="w-3.5 h-3.5" />
+          <span>Vista 3D</span>
+        </button>
+
+        <button
+          onClick={onOpenAi}
+          className="flex items-center gap-1.5 bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 text-cyan-300 px-2.5 py-1 rounded hover:bg-cyan-500/30 transition-colors"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+          <span>Assistente IA</span>
+        </button>
 
         <button
           onClick={onExportGLB}
-          className="flex items-center gap-1.5 bg-cyan-500 hover:bg-cyan-600 text-zinc-950 font-semibold px-3 py-1 rounded transition-colors"
+          className="flex items-center gap-1.5 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-bold px-3 py-1 rounded transition-colors shadow-sm"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Exportar GLB</span>
+          <span>Exportar 3D</span>
         </button>
       </div>
     </div>

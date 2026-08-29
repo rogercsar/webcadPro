@@ -17,7 +17,7 @@ import {
   Eye,
   Box
 } from 'lucide-react';
-import { SavedUserProject, getUserProjectsFromStorage, toggleProjectPortfolioStatus, saveUserProfileToDatabase } from '../lib/storage';
+import { SavedUserProject, getUserProjectsFromStorage, toggleProjectPortfolioStatus, saveUserProfileToDatabase, getUserProfileFromDatabase } from '../lib/storage';
 
 export interface UserProfileData {
   fullName: string;
@@ -55,17 +55,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   // Sync state whenever modal is opened or profileData changes
   useEffect(() => {
     if (isOpen) {
-      let active = { ...profileData };
-      try {
-        const saved = localStorage.getItem('webcad_user_profile');
-        if (saved) {
-          active = { ...profileData, ...JSON.parse(saved) };
-        }
-      } catch (e) {}
-      setFormData(active);
+      getUserProfileFromDatabase().then((prof) => {
+        setFormData(prof);
+      });
       getUserProjectsFromStorage().then((list) => setUserProjects(list));
     }
-  }, [isOpen, profileData]);
+  }, [isOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
